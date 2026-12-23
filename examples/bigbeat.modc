@@ -14,6 +14,7 @@ sample high   "drums/tom-high.wav"  volume=52 pan=20
 sample mid    "drums/tom-mid.wav"   volume=48 pan=32
 sample low    "drums/tom-low.wav"   volume=52 pan=44
 sample crash  "drums/crash.wav"     volume=30 pan=26
+sample cowbell "drums/cowbell.wav"   volume=56
 
 sample acid  "samples/bb-acid.wav"  volume=32 root=E-3
 sample stab  "samples/bb-stab.wav"  volume=30 root=E-5 pan=22
@@ -135,7 +136,7 @@ pattern fills {
   soft:  [...x ...x ...x ....]*2 | .*32
 }
 
-// A snare roll that becomes faster and louder, and then one beat of silence.
+// A snare roll that becomes faster and louder, and then one beat of silence. Almost.
 pattern build {
   hat:    [A07 A05]*32
   kick:   x... x... x... x... | x... x... x... x... |
@@ -147,6 +148,7 @@ pattern build {
   crash:  x .*63
   acid:   .*32 [E-3:10 . E-3:10 .]*2 [E-3:14 . E-3:14 .]*2 [E-3:20 . E-3:20 .]*2 E-3:26 . E-3:28 . ^^ . . .
   riser:  .*28 x .*31 ^^ . . .
+  cowbell: .*62 x .
 }
 
 // The full kit with the bass.
@@ -246,6 +248,7 @@ pattern end rows=32 {
   kick:  x .*31
   acid:  E-3 .*31
   stab:  E-5 .*31
+  cowbell: .*24 x .*7
 }
 
 // The drum solo is the center of the song.

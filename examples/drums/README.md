@@ -22,3 +22,5 @@ A recording is the file `Samples/<position>/<drum>/<position>_<take>.flac`.
 | `tom-mid.wav` | `htom_center_vl14`, 3 semitones lower | `mid`, `oh`, `room` |
 | `tom-low.wav` | `ltom_center_vl15` | `mid`, `oh`, `kickmic`, `room` |
 | `crash.wav` | `crash_crash_vl3_rr1` | `mid`, `oh`, `room` |
+
+The cowbell has different file names. `cowbell.wav` is a mix of `Samples/perc/<position>/cowbell/Cowbell1_Normal_v3_rr1_*.wav` for the positions `close`, `mid` and `oh`.
