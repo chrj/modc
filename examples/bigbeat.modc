@@ -3,16 +3,17 @@ song "Voltage Sunday" tempo=130 speed=6
 
 // The drums are recordings of a real kit. Refer to drums/README.md.
 sample kick   "drums/kick.wav"
-sample snare  "drums/snare.wav"    volume=60
-sample snare2 "drums/snare2.wav"   volume=54
-sample ghost  "drums/ghost.wav"    volume=26
-sample hat    "drums/hat.wav"      volume=32 pan=40
-sample soft   "drums/hat-soft.wav" volume=22 pan=40
-sample open   "drums/hat-open.wav" volume=26 pan=40
-sample high   "drums/tom-high.wav" volume=44 pan=20
-sample mid    "drums/tom-mid.wav"  volume=44 pan=32
-sample low    "drums/tom-low.wav"  volume=48 pan=44
-sample crash  "drums/crash.wav"    volume=40 pan=26
+sample snare  "drums/snare.wav"     volume=64
+sample snare2 "drums/snare2.wav"    volume=50
+sample ghost  "drums/ghost.wav"     volume=25
+sample hat    "drums/hat.wav"       volume=34 pan=40
+sample soft   "drums/hat-soft.wav"  volume=30 pan=40
+sample open   "drums/hat-open.wav"  volume=26 pan=40
+sample ride   "drums/ride.wav"      volume=44 pan=44
+sample high   "drums/tom-high.wav"  volume=52 pan=20
+sample mid    "drums/tom-mid.wav"   volume=48 pan=32
+sample low    "drums/tom-low.wav"   volume=52 pan=44
+sample crash  "drums/crash.wav"     volume=30 pan=26
 
 sample acid  "samples/bb-acid.wav"  volume=32 root=E-3
 sample stab  "samples/bb-stab.wav"  volume=30 root=E-5 pan=22
@@ -66,7 +67,7 @@ pattern pocket {
   crash:  x .*63
 }
 
-// Sixteenth notes on the hat, with the accents in groups of three.
+// Sixteenth notes on the hat, with accents on the ride cymbal in groups of three.
 pattern push {
   hat:    [A07 A05]*32
   kick:   x..x ..x. ...x ..x. | x..x ..x. .x.x .... |
@@ -75,7 +76,7 @@ pattern push {
           .... x... .... x... | ..x. x..x .x.. x.xx
   ghost:  .x.. .x.x .x.. .x.. | .x.. ...x x.x. .x.. |
           .x.. .x.x .x.. .x.. | .... .x.. ..x. ....
-  hat:    x..x ..x. x..x ..x. | x..x ..x. x..x ..x. |
+  ride:   x..x ..x. x..x ..x. | x..x ..x. x..x ..x. |
           x..x ..x. x..x ..x. | x... ..x. x..x ....
   soft:   .xx. xx.x .xx. xx.x | .xx. xx.x .xx. xx.x |
           .xx. xx.x .xx. xx.x | .x.. x... .xx. x...

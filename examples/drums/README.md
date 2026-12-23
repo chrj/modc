@@ -1,21 +1,24 @@
 # Drum samples
 
-These samples are recordings of a real drum kit. They come from [Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) by Karoryfer Samples, at commit `f07ce00`.
+These samples are recordings of a real drum kit. They come from [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) by Versilian Studios and Karoryfer Samples, at commit `9f04cf9`. Austin McMahon played the kit at Virtuosity Musical Instruments in Boston.
 
-The author published the recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). You can use them for all purposes, and credit is not necessary. The files in this directory have the same license, not the MIT license of modc.
+The authors published the recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). You can use them for all purposes, and credit is not necessary. The files in this directory have the same license, not the MIT license of modc.
 
-Each file is a mix of the microphones near the drum and above the kit. The mix is mono, shorter than the recording, and has some distortion, which makes the kick and the snares louder.
+Each file is a mono mix of two to four microphone positions. The mix is shorter than the recording. The kick, the snares and the toms have a small quantity of distortion.
 
-| File | Recordings in `Samples/` |
-|---|---|
-| `kick.wav` | `kick_24/kick/{kick,oh}/k_vl14_rr1` |
-| `snare.wav` | `snare_14/rimshot/{top,btm,oh}/sn_rims_vl6_rr1` |
-| `snare2.wav` | `snare_14/center/{top,btm,oh}/sn_center_vl10_rr2` |
-| `ghost.wav` | `snare_14/center/{top,btm,oh}/sn_center_vl3_rr1` |
-| `hat.wav` | `hihat_14/tc/{cl,oh}/ht_tc_vl7_rr1` |
-| `hat-soft.wav` | `hihat_14/tc/{cl,oh}/ht_tc_vl4_rr1` |
-| `hat-open.wav` | `hihat_14/ho/{cl,oh}/ht_ho_vl4_rr1` |
-| `tom-high.wav` | `tom_14/center/{cl,oh}/t14_vl6_rr1` |
-| `tom-mid.wav` | `tom_18/center/{cl,oh}/t18_vl8_rr1` |
-| `tom-low.wav` | `tom_22/center/{cl,oh}/t22_vl7_rr1` |
-| `crash.wav` | `crash_17/cr/oh/cr_vl5_rr1` |
+A recording is the file `Samples/<position>/<drum>/<position>_<take>.flac`.
+
+| File | Take | Positions |
+|---|---|---|
+| `kick.wav` | `kick_snoff_vl4_rr1` | `kickmic`, `mid`, `oh` |
+| `snare.wav` | `snare_center_vl34` | `snaremic`, `mid`, `oh`, `room` |
+| `snare2.wav` | `snare_offcenter_vl33` | `snaremic`, `mid`, `oh`, `room` |
+| `ghost.wav` | `snare_center_vl9` | `snaremic`, `mid`, `oh`, `room` |
+| `hat.wav` | `hh_closed_vl4_rr1` | `snaremic`, `mid`, `oh` |
+| `hat-soft.wav` | `hh_closed_vl2_rr2` | `snaremic`, `mid`, `oh` |
+| `hat-open.wav` | `hh_open_vl4_rr1` | `snaremic`, `mid`, `oh` |
+| `ride.wav` | `ride_ride_vl3_rr1` | `mid`, `oh`, `room` |
+| `tom-high.wav` | `htom_center_vl15` | `mid`, `oh`, `room` |
+| `tom-mid.wav` | `htom_center_vl14`, 3 semitones lower | `mid`, `oh`, `room` |
+| `tom-low.wav` | `ltom_center_vl15` | `mid`, `oh`, `kickmic`, `room` |
+| `crash.wav` | `crash_crash_vl3_rr1` | `mid`, `oh`, `room` |
