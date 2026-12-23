@@ -40,7 +40,7 @@ fn run(args: &[String]) -> Result<String, String> {
         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
     let directory = input.parent().unwrap_or(Path::new(""));
     let module = modc::compile(&source, directory).map_err(|error| match error {
-        modc::Error::Parse(error) => format!("{}:{error}", input.display()),
+        error @ modc::Error::Syntax { .. } => format!("{}:{error}", input.display()),
         error => format!("{}: {error}", input.display()),
     })?;
     std::fs::write(&output, &module)

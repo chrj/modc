@@ -1,38 +1,68 @@
 //! A compiler from a text music language to Impulse Tracker modules.
 
-pub mod it;
-pub mod parse;
-pub mod song;
-pub mod wav;
+#![warn(missing_docs)]
+
+mod it;
+mod parse;
+mod song;
+mod wav;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+/// The reason that a song does not compile.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
-    Parse(parse::Error),
+    /// The source text is not correct. The line and the column start at 1.
+    #[non_exhaustive]
+    Syntax {
+        /// The line of the error.
+        line: usize,
+        /// The column of the error, in characters.
+        column: usize,
+        /// The cause and the correction.
+        reason: String,
+    },
+    /// The operating system cannot read a sample file.
+    #[non_exhaustive]
     ReadSample {
+        /// The path of the sample file.
         path: PathBuf,
+        /// The error from the operating system.
         source: std::io::Error,
     },
+    /// A sample file does not contain audio that the compiler can use.
+    #[non_exhaustive]
     DecodeSample {
+        /// The path of the sample file.
         path: PathBuf,
-        source: wav::Error,
+        /// The cause and the correction.
+        reason: String,
     },
-    Write(it::Error),
+    /// The IT format cannot contain the song.
+    #[non_exhaustive]
+    Module {
+        /// The cause and the correction.
+        reason: String,
+    },
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Parse(source) => source.fmt(f),
+            Error::Syntax {
+                line,
+                column,
+                reason,
+            } => write!(f, "{line}:{column}: {reason}"),
             Error::ReadSample { path, source } => {
                 write!(f, "cannot read the sample {}: {source}", path.display())
             }
-            Error::DecodeSample { path, source } => {
-                write!(f, "cannot use the sample {}: {source}", path.display())
+            Error::DecodeSample { path, reason } => {
+                write!(f, "cannot use the sample {}: {reason}", path.display())
             }
-            Error::Write(source) => source.fmt(f),
+            Error::Module { reason } => f.write_str(reason),
         }
     }
 }
@@ -40,23 +70,39 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Error::Parse(source) => Some(source),
             Error::ReadSample { source, .. } => Some(source),
-            Error::DecodeSample { source, .. } => Some(source),
-            Error::Write(source) => Some(source),
+            Error::Syntax { .. } | Error::DecodeSample { .. } | Error::Module { .. } => None,
+        }
+    }
+}
+
+impl From<parse::Error> for Error {
+    fn from(error: parse::Error) -> Error {
+        Error::Syntax {
+            line: error.line,
+            column: error.column,
+            reason: error.reason,
+        }
+    }
+}
+
+impl From<it::Error> for Error {
+    fn from(error: it::Error) -> Error {
+        Error::Module {
+            reason: error.to_string(),
         }
     }
 }
 
 /// Compiles source text to an IT module. Sample paths are relative to `directory`.
 pub fn compile(source: &str, directory: &Path) -> Result<Vec<u8>, Error> {
-    let song = parse::parse(source).map_err(Error::Parse)?;
+    let song = parse::parse(source)?;
     let audio = song
         .samples
         .iter()
         .map(|sample| load(directory.join(&sample.path)))
         .collect::<Result<Vec<_>, _>>()?;
-    it::write(&song, &audio).map_err(Error::Write)
+    Ok(it::write(&song, &audio)?)
 }
 
 fn load(path: PathBuf) -> Result<wav::Audio, Error> {
@@ -64,5 +110,8 @@ fn load(path: PathBuf) -> Result<wav::Audio, Error> {
         Ok(bytes) => bytes,
         Err(source) => return Err(Error::ReadSample { path, source }),
     };
-    wav::read(&bytes).map_err(|source| Error::DecodeSample { path, source })
+    wav::read(&bytes).map_err(|error| Error::DecodeSample {
+        path,
+        reason: error.to_string(),
+    })
 }
