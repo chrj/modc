@@ -99,6 +99,8 @@ impl Effect {
 pub enum Event {
     Play(Note),
     Cut,
+    /// Ends the sustain of the envelopes and starts the fade-out.
+    Release,
 }
 
 /// One row of one track. The default cell is empty.
@@ -131,10 +133,70 @@ pub struct Sample {
     pub root: Note,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Point {
+    pub tick: u16,
+    pub value: i8,
+}
+
+/// The indexes of the first and the last point of a part of an envelope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    pub first: u8,
+    pub last: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Track {
+pub struct Envelope {
+    pub points: Vec<Point>,
+    pub looping: Option<Span>,
+    /// The part that repeats until the note is released.
+    pub sustain: Option<Span>,
+}
+
+/// The use of the third envelope. An IT instrument has one envelope for the pitch or the filter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Tone {
+    Pitch(Envelope),
+    Filter(Envelope),
+}
+
+/// The result for the previous note when the channel plays a new note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewNote {
+    Cut,
+    Continue,
+    Release,
+    Fade,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Instrument {
+    pub name: String,
     /// An index into `Song::samples`.
     pub sample: usize,
+    pub volume: Option<Envelope>,
+    pub pan: Option<Envelope>,
+    pub tone: Option<Tone>,
+    /// The speed of the fade-out. 0 is no fade-out.
+    pub fade: u16,
+    pub new_note: NewNote,
+    pub cutoff: Option<u8>,
+    pub resonance: Option<u8>,
+}
+
+/// The sound that a track plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// An index into `Song::samples`.
+    Sample(usize),
+    /// An index into `Song::instruments`.
+    Instrument(usize),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Track {
+    pub source: Source,
     /// One cell for each row of the pattern.
     pub cells: Vec<Cell>,
 }
@@ -152,6 +214,7 @@ pub struct Song {
     pub tempo: u8,
     pub speed: u8,
     pub samples: Vec<Sample>,
+    pub instruments: Vec<Instrument>,
     pub patterns: Vec<Pattern>,
     /// Indexes into `Song::patterns`, in play order.
     pub order: Vec<usize>,

@@ -5,13 +5,18 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use crate::song::{
-    Cell, Effect, Event, Level, Loop, Note, Pattern, Sample, Song, Track, MAX_ROWS, MIN_ROWS,
+    Cell, Effect, Envelope, Event, Instrument, Level, Loop, NewNote, Note, Pattern, Point, Sample,
+    Song, Source, Span, Tone, Track, MAX_ROWS, MIN_ROWS,
 };
 
 const DEFAULT_ROWS: usize = 64;
 const DEFAULT_TEMPO: u8 = 125;
 const DEFAULT_SPEED: u8 = 6;
 const MAX_ORDER: usize = 255;
+/// The fastest fade-out. A released note is silent after 4 ticks.
+const DEFAULT_FADE: u16 = 256;
+const MAX_POINTS: usize = 25;
+const MAX_TICK: u16 = 9999;
 
 /// A syntax error. The line and the column start at 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,7 +113,7 @@ impl<'a> Word<'a> {
 }
 
 struct OpenTrack {
-    sample: usize,
+    source: Source,
     at: Position,
     cells: Vec<Cell>,
     /// The brackets that are open, with the index of the first cell in each.
@@ -127,6 +132,7 @@ struct OpenPattern {
 struct Parser {
     header: Option<(String, u8, u8)>,
     samples: Vec<Sample>,
+    instruments: Vec<Instrument>,
     patterns: Vec<Pattern>,
     order: Vec<usize>,
     open: Option<OpenPattern>,
@@ -156,10 +162,11 @@ impl Parser {
         match keyword.text {
             "song" => self.song(keyword, rest),
             "sample" => self.sample(keyword, rest),
+            "instrument" => self.instrument(keyword, rest),
             "pattern" => self.pattern(keyword, rest),
             "order" => self.order(keyword, rest),
             other => Err(keyword.error(format!(
-                "unknown declaration `{other}`. Use `song`, `sample`, `pattern` or `order`"
+                "unknown declaration `{other}`. Use `song`, `sample`, `instrument`, `pattern` or `order`"
             ))),
         }
     }
@@ -191,10 +198,7 @@ impl Parser {
         let [name, path, options @ ..] = rest else {
             return Err(keyword.error("write `sample name \"file.wav\"`"));
         };
-        check_name(*name)?;
-        if self.samples.iter().any(|sample| sample.name == name.text) {
-            return Err(name.error(format!("the sample `{}` already exists", name.text)));
-        }
+        self.check_new_sound(*name)?;
         let mut sample = Sample {
             name: name.text.to_string(),
             path: PathBuf::from(path.quoted()?),
@@ -217,6 +221,66 @@ impl Parser {
             }
         }
         self.samples.push(sample);
+        Ok(())
+    }
+
+    fn instrument(&mut self, keyword: Word, rest: &[Word]) -> Result<(), Error> {
+        let [name, sample, options @ ..] = rest else {
+            return Err(keyword.error("write `instrument name sample`, with the name of a sample"));
+        };
+        self.check_new_sound(*name)?;
+        let index = self
+            .samples
+            .iter()
+            .position(|known| known.name == sample.text)
+            .ok_or_else(|| {
+                sample.error(format!(
+                    "unknown sample `{}`. Declare it before the instrument",
+                    sample.text
+                ))
+            })?;
+        let mut instrument = Instrument {
+            name: name.text.to_string(),
+            sample: index,
+            volume: None,
+            pan: None,
+            tone: None,
+            fade: DEFAULT_FADE,
+            new_note: NewNote::Cut,
+            cutoff: None,
+            resonance: None,
+        };
+        for word in options {
+            match word.option()? {
+                ("volume-envelope", value) => {
+                    instrument.volume = Some(parse_envelope(*word, value, 0, 64)?)
+                }
+                ("pan-envelope", value) => {
+                    instrument.pan = Some(parse_envelope(*word, value, -32, 32)?)
+                }
+                ("pitch-envelope" | "filter-envelope", _) if instrument.tone.is_some() => {
+                    return Err(word.error(
+                        "an instrument can have only one envelope for the pitch or the filter. Remove one of them",
+                    ))
+                }
+                ("pitch-envelope", value) => {
+                    instrument.tone = Some(Tone::Pitch(parse_envelope(*word, value, -32, 32)?))
+                }
+                ("filter-envelope", value) => {
+                    instrument.tone = Some(Tone::Filter(parse_envelope(*word, value, 0, 64)?))
+                }
+                ("fade", value) => instrument.fade = word.number(value, 0, 256)?,
+                ("new-note", value) => instrument.new_note = parse_new_note(*word, value)?,
+                ("cutoff", value) => instrument.cutoff = Some(word.number(value, 0, 127)?),
+                ("resonance", value) => instrument.resonance = Some(word.number(value, 0, 127)?),
+                (other, _) => {
+                    return Err(word.error(format!(
+                        "unknown instrument option `{other}`. Use `volume-envelope`, `pan-envelope`, `pitch-envelope`, `filter-envelope`, `fade`, `new-note`, `cutoff` or `resonance`"
+                    )))
+                }
+            }
+        }
+        self.instruments.push(instrument);
         Ok(())
     }
 
@@ -277,7 +341,7 @@ impl Parser {
             Some(name) => {
                 open.close_track()?;
                 open.current = Some(OpenTrack {
-                    sample: self.find_sample(first, name)?,
+                    source: self.find_source(first, name)?,
                     at: first.at,
                     cells: Vec::new(),
                     groups: Vec::new(),
@@ -287,9 +351,15 @@ impl Parser {
             None => Some(first),
         };
         let Some(track) = open.current.as_mut() else {
-            return Err(first.error("start the track with the name of a sample: `kick: x...`"));
+            return Err(first.error(
+                "start the track with the name of a sample or an instrument: `kick: x...`",
+            ));
         };
-        let sample = &self.samples[track.sample];
+        let sample = match track.source {
+            Source::Sample(index) => index,
+            Source::Instrument(index) => self.instruments[index].sample,
+        };
+        let sample = &self.samples[sample];
         for word in continued.iter().chain(rest) {
             track.add(*word, sample)?;
         }
@@ -322,15 +392,34 @@ impl Parser {
         Ok(())
     }
 
-    fn find_sample(&self, word: Word, name: &str) -> Result<usize, Error> {
-        self.samples
+    /// Samples and instruments share their names, because a track can use both.
+    fn source(&self, name: &str) -> Option<Source> {
+        let sample = self.samples.iter().position(|sample| sample.name == name);
+        let instrument = self
+            .instruments
             .iter()
-            .position(|sample| sample.name == name)
-            .ok_or_else(|| {
-                word.error(format!(
-                    "unknown sample `{name}`. Declare it before the pattern"
-                ))
-            })
+            .position(|instrument| instrument.name == name);
+        sample
+            .map(Source::Sample)
+            .or(instrument.map(Source::Instrument))
+    }
+
+    fn find_source(&self, word: Word, name: &str) -> Result<Source, Error> {
+        self.source(name).ok_or_else(|| {
+            word.error(format!(
+                "unknown sample or instrument `{name}`. Declare it before the pattern"
+            ))
+        })
+    }
+
+    fn check_new_sound(&self, name: Word) -> Result<(), Error> {
+        check_name(name)?;
+        let kind = match self.source(name.text) {
+            None => return Ok(()),
+            Some(Source::Sample(_)) => "sample",
+            Some(Source::Instrument(_)) => "instrument",
+        };
+        Err(name.error(format!("the {kind} `{}` already exists", name.text)))
     }
 
     fn finish(self, end: Position) -> Result<Song, Error> {
@@ -351,6 +440,7 @@ impl Parser {
             tempo,
             speed,
             samples: self.samples,
+            instruments: self.instruments,
             patterns: self.patterns,
             order: self.order,
         })
@@ -374,7 +464,7 @@ impl OpenPattern {
             )));
         }
         self.tracks.push(Track {
-            sample: track.sample,
+            source: track.source,
             cells: track.cells,
         });
         Ok(())
@@ -399,7 +489,14 @@ impl OpenTrack {
             start
         } else {
             let start = self.cells.len();
-            self.cells.extend(parse_cells(word, text, sample)?);
+            let cells = parse_cells(word, text, sample)?;
+            let releases = cells.iter().any(|cell| cell.event == Some(Event::Release));
+            if releases && matches!(self.source, Source::Sample(_)) {
+                return Err(word.error(
+                    "`==` releases a note of an instrument, but this track uses a sample. Use `^^` to cut the note, or declare an `instrument`",
+                ));
+            }
+            self.cells.extend(cells);
             start
         };
 
@@ -467,6 +564,10 @@ fn parse_cell(word: Word, text: &str, sample: &Sample) -> Result<Cell, Error> {
             event: Some(Event::Cut),
             ..Cell::default()
         },
+        "==" => Cell {
+            event: Some(Event::Release),
+            ..Cell::default()
+        },
         "x" | "o" | "." => event
             .chars()
             .next()
@@ -475,7 +576,7 @@ fn parse_cell(word: Word, text: &str, sample: &Sample) -> Result<Cell, Error> {
         _ => Cell {
             event: Some(Event::Play(Note::parse(event).ok_or_else(|| {
                 word.error(format!(
-                    "unknown cell `{event}`. Use a note (`C-5`), `x`, `o`, `^^`, `.` or an effect (`A02`)"
+                    "unknown cell `{event}`. Use a note (`C-5`), `x`, `o`, `^^`, `==`, `.` or an effect (`A02`)"
                 ))
             })?)),
             ..Cell::default()
@@ -511,6 +612,87 @@ fn parse_loop(word: Word, text: &str) -> Result<Loop, Error> {
         return Err(word.error("the loop must end after its start"));
     }
     Ok(Loop::Range { start, end })
+}
+
+/// Parses the points `tick:value`, with commas between them. A point can have the marks
+/// `:sustain` and `:loop`.
+fn parse_envelope(word: Word, text: &str, min: i8, max: i8) -> Result<Envelope, Error> {
+    let mut points: Vec<Point> = Vec::new();
+    let (mut sustain, mut looping) = (Vec::new(), Vec::new());
+    for (index, text) in (0..).zip(text.split(',')) {
+        let mut parts = text.split(':');
+        let (Some(tick), Some(value)) = (parts.next(), parts.next()) else {
+            return Err(word.error(format!(
+                "`{text}` is not a point of an envelope. Write a tick and a value: `0:{max}`"
+            )));
+        };
+        let point = Point {
+            tick: word.number(tick, 0, MAX_TICK)?,
+            value: word.number(value, min, max)?,
+        };
+        match points.last() {
+            None if point.tick != 0 => {
+                return Err(word.error("the first point of an envelope must be at tick 0"))
+            }
+            Some(last) if point.tick <= last.tick => {
+                return Err(word.error(format!(
+                    "the point at tick {} must be after tick {}",
+                    point.tick, last.tick
+                )))
+            }
+            _ => points.push(point),
+        }
+        if points.len() > MAX_POINTS {
+            return Err(word.error(format!(
+                "the envelope has more than {MAX_POINTS} points. Remove some points"
+            )));
+        }
+        for mark in parts {
+            match mark {
+                "sustain" => sustain.push(index),
+                "loop" => looping.push(index),
+                other => {
+                    return Err(
+                        word.error(format!("unknown mark `{other}`. Use `sustain` or `loop`"))
+                    )
+                }
+            }
+        }
+    }
+    if points.len() < 2 {
+        return Err(word.error("an envelope must have two points or more"));
+    }
+    Ok(Envelope {
+        points,
+        looping: match looping[..] {
+            [] => None,
+            [first, last] if first < last => Some(Span { first, last }),
+            _ => {
+                return Err(word.error("write the mark `loop` on two points: the start and the end"))
+            }
+        },
+        sustain: match sustain[..] {
+            [] => None,
+            [point] => Some(Span {
+                first: point,
+                last: point,
+            }),
+            [first, last] if first < last => Some(Span { first, last }),
+            _ => return Err(word.error("write the mark `sustain` on one point or on two points")),
+        },
+    })
+}
+
+fn parse_new_note(word: Word, text: &str) -> Result<NewNote, Error> {
+    match text {
+        "cut" => Ok(NewNote::Cut),
+        "continue" => Ok(NewNote::Continue),
+        "release" => Ok(NewNote::Release),
+        "fade" => Ok(NewNote::Fade),
+        other => Err(word.error(format!(
+            "unknown new note action `{other}`. Use `cut`, `continue`, `release` or `fade`"
+        ))),
+    }
 }
 
 fn check_name(word: Word) -> Result<(), Error> {
@@ -685,6 +867,121 @@ mod tests {
         }
     }
 
+    /// Parses an instrument `i` and gives the reason of an error.
+    fn instrument(options: &str) -> Result<Instrument, String> {
+        let source = format!(
+            "song \"T\"\nsample s \"s.wav\"\ninstrument i s {options}\npattern p {{\n}}\norder p"
+        );
+        parse(&source)
+            .map(|song| song.instruments[0].clone())
+            .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn parses_an_instrument() {
+        let point = |tick, value| Point { tick, value };
+        assert_eq!(
+            instrument("volume-envelope=0:0,6:64:sustain,90:0 pan-envelope=0:-32:loop,20:32:loop:sustain,40:0:sustain filter-envelope=0:64,9999:8 fade=32 new-note=release cutoff=90 resonance=40"),
+            Ok(Instrument {
+                name: "i".to_string(),
+                sample: 0,
+                volume: Some(Envelope {
+                    points: vec![point(0, 0), point(6, 64), point(90, 0)],
+                    looping: None,
+                    sustain: Some(Span { first: 1, last: 1 }),
+                }),
+                pan: Some(Envelope {
+                    points: vec![point(0, -32), point(20, 32), point(40, 0)],
+                    looping: Some(Span { first: 0, last: 1 }),
+                    sustain: Some(Span { first: 1, last: 2 }),
+                }),
+                tone: Some(Tone::Filter(Envelope {
+                    points: vec![point(0, 64), point(9999, 8)],
+                    looping: None,
+                    sustain: None,
+                })),
+                fade: 32,
+                new_note: NewNote::Release,
+                cutoff: Some(90),
+                resonance: Some(40),
+            })
+        );
+    }
+
+    #[test]
+    fn reports_instrument_errors() {
+        let too_many = (0..26).map(|n| format!("{n}:1")).collect::<Vec<_>>();
+        let too_many = format!("volume-envelope={}", too_many.join(","));
+        let cases = [
+            ("attack=3", "unknown instrument option `attack`"),
+            ("volume-envelope=64", "`64` is not a point of an envelope"),
+            ("volume-envelope=0:64", "an envelope must have two points"),
+            (
+                "volume-envelope=1:64,2:0",
+                "the first point of an envelope must be at tick 0",
+            ),
+            (
+                "volume-envelope=0:64,9:1,9:0",
+                "the point at tick 9 must be after tick 9",
+            ),
+            (
+                "volume-envelope=0:64,9:-1",
+                "`-1` is not a whole number from 0 to 64",
+            ),
+            (
+                "pitch-envelope=0:0,9:33",
+                "`33` is not a whole number from -32 to 32",
+            ),
+            ("volume-envelope=0:64,9:0:hold", "unknown mark `hold`"),
+            (
+                "volume-envelope=0:64,9:0:loop",
+                "write the mark `loop` on two points",
+            ),
+            (
+                "volume-envelope=0:9:sustain,1:9:sustain,2:9:sustain",
+                "write the mark `sustain` on one point or on two points",
+            ),
+            (&too_many, "the envelope has more than 25 points"),
+            ("fade=257", "`257` is not a whole number from 0 to 256"),
+            ("new-note=stop", "unknown new note action `stop`"),
+            ("cutoff=128", "`128` is not a whole number from 0 to 127"),
+        ];
+        for (options, reason) in cases {
+            let error = instrument(options).unwrap_err();
+            assert!(
+                error.starts_with(&format!("3:16: {reason}")),
+                "{options}: {error}"
+            );
+        }
+        let error = instrument("pitch-envelope=0:0,9:1 filter-envelope=0:0,9:1").unwrap_err();
+        assert!(
+            error.starts_with(
+                "3:39: an instrument can have only one envelope for the pitch or the filter"
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn releases_only_an_instrument() {
+        let song = |track: &str| {
+            parse(&format!(
+                "song \"T\"\nsample s \"s.wav\" root=A-4 volume=40\ninstrument i s\npattern p rows=32 {{\n{track} .*29\n}}\norder p"
+            ))
+        };
+        let track = song("i: x == o").unwrap().patterns[0].tracks[0].clone();
+        assert_eq!(track.source, Source::Instrument(0));
+        assert_eq!(track.cells[0], play("A-4"));
+        assert_eq!(track.cells[1].event, Some(Event::Release));
+        assert_eq!(track.cells[2].volume, Level::new(20));
+
+        let error = song("s: x == o").unwrap_err().to_string();
+        assert!(
+            error.starts_with("5:6: `==` releases a note of an instrument"),
+            "{error}"
+        );
+    }
+
     #[test]
     fn repeats_nested_groups() {
         let parsed = cells("[[C-3 .]*3 D-3 .]*4").unwrap();
@@ -740,10 +1037,23 @@ mod tests {
                 "sample a \"a\"\nsample a \"b\"",
                 "2:8: the sample `a` already",
             ),
+            (
+                "sample a \"a\"\ninstrument a a",
+                "2:12: the sample `a` already exists",
+            ),
+            (
+                "sample a \"a\"\ninstrument b a\nsample b \"b\"",
+                "3:8: the instrument `b` already exists",
+            ),
+            ("instrument a", "1:1: write `instrument name sample`"),
+            ("instrument a b", "1:14: unknown sample `b`"),
             ("pattern p rows=16 {", "1:11: `16` is not a whole number"),
             ("pattern p {", "1:1: the pattern `p` has no end"),
             ("pattern p {\nx...", "2:1: start the track"),
-            ("pattern p {\nkick: x", "2:1: unknown sample `kick`"),
+            (
+                "pattern p {\nkick: x",
+                "2:1: unknown sample or instrument `kick`",
+            ),
             ("order p", "1:7: unknown pattern `p`"),
         ];
         for (source, expected) in cases {
