@@ -2,7 +2,15 @@
 
 modc compiles a text file and WAV samples to an Impulse Tracker (`.it`) module. It has no dependencies.
 
+## Install
+
+```sh
+cargo install modc
+```
+
 ## Try the example
+
+Run these commands in a clone of this repository.
 
 ```sh
 cargo run --example demo_samples        # makes the WAV files
