@@ -8,22 +8,22 @@ sample hat   "samples/hat.wav"   volume=64 pan=40
 sample wave "samples/bb-solo.wav" loop=16856..33712
 
 // Opens slowly. The old chord continues below the new chord until its release ends.
-instrument pad wave volume-envelope=0:0,48:11:sustain,150:0 filter-envelope=0:12,96:52:sustain,150:10 cutoff=100 new-note=release
+instrument pad wave volume=11 volume-envelope=0:0,48:64:sustain,150:0 filter-envelope=0:12,96:52:sustain,150:10 cutoff=100 new-note=release
 
 // Bright at the start and then dark. The notes sound together on one track.
-instrument pluck wave volume-envelope=0:20,8:11,72:0 filter-envelope=0:64,12:26,72:8 cutoff=112 resonance=50 new-note=continue
+instrument pluck wave volume=20 volume-envelope=0:64,8:35,72:0 filter-envelope=0:64,12:26,72:8 cutoff=112 resonance=50 new-note=continue
 
 // The filter closes on each note.
-instrument bass wave volume-envelope=0:27,24:21:sustain,32:0 filter-envelope=0:64,16:22 cutoff=74 resonance=56
+instrument bass wave volume=27 volume-envelope=0:64,24:50:sustain,32:0 filter-envelope=0:64,16:22 cutoff=74 resonance=56
 
 // No cutoff here: the `Z` effects in the pattern open and close the filter.
-instrument acid wave volume-envelope=0:28,12:20:sustain,18:0 resonance=100
+instrument acid wave volume=28 volume-envelope=0:64,12:46:sustain,18:0 resonance=100
 
 // Starts two semitones too low, then moves from left to right until it ends.
-instrument lead wave volume-envelope=0:18,10:15:sustain,60:0 pitch-envelope=0:-4,4:0 pan-envelope=0:0:loop,24:-24,72:24,96:0:loop cutoff=108 new-note=release
+instrument lead wave volume=18 volume-envelope=0:64,10:53:sustain,60:0 pitch-envelope=0:-4,4:0 pan-envelope=0:0:loop,24:-24,72:24,96:0:loop cutoff=108 new-note=release
 
 // A drum from a pitch envelope that falls by 20 semitones.
-instrument tom wave volume-envelope=0:44,8:32,34:0 pitch-envelope=0:16,34:-24 cutoff=58
+instrument tom wave volume=44 volume-envelope=0:64,8:47,34:0 pitch-envelope=0:16,34:-24 cutoff=58
 
 pattern chords {
   pad: F-4 .*15 | G-4 .*15 | F-4 .*15 | E-4 .*15

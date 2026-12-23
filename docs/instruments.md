@@ -51,9 +51,9 @@ instrument organ saw volume-envelope=0:64:sustain,6:40,12:64:sustain,30:0
 
 ### Volume
 
-The levels multiply. A sample with `volume=32` and an envelope at 32 gives a quarter of the full volume. A volume in a cell, such as `C-5:64`, replaces the volume of the sample but not the envelope.
+The volume of the note, the option `volume` of the instrument and the envelope multiply. If each of them is 32, the result is 1/8 of the full volume. A volume in a cell, such as `C-5:64`, replaces the volume of the sample but not the envelope.
 
-An instrument has no option for its volume. If many instruments use the same sample, use lower values in the volume envelope to make one of them quieter.
+If many instruments use the same sample, use the option `volume` of each instrument to set the balance. Then the envelope can use the full range from 0 to 64.
 
 ### Pan
 
@@ -146,7 +146,7 @@ sample wave "samples/bb-solo.wav" loop=16856..33712
 ### Pad
 
 ```text
-instrument pad wave volume-envelope=0:0,48:11:sustain,150:0 filter-envelope=0:12,96:52:sustain,150:10 cutoff=100 new-note=release
+instrument pad wave volume=11 volume-envelope=0:0,48:64:sustain,150:0 filter-envelope=0:12,96:52:sustain,150:10 cutoff=100 new-note=release
 ```
 
 The volume and the filter open slowly. With `new-note=release`, the old chord decreases while the new chord increases. For a chord, write one track for each note.
@@ -154,7 +154,7 @@ The volume and the filter open slowly. With `new-note=release`, the old chord de
 ### Pluck
 
 ```text
-instrument pluck wave volume-envelope=0:20,8:11,72:0 filter-envelope=0:64,12:26,72:8 cutoff=112 resonance=50 new-note=continue
+instrument pluck wave volume=20 volume-envelope=0:64,8:35,72:0 filter-envelope=0:64,12:26,72:8 cutoff=112 resonance=50 new-note=continue
 ```
 
 The envelopes have no sustain, so all notes have the same length. The filter closes faster than the volume decreases, as on a string. The notes of a fast melody sound together.
@@ -162,7 +162,7 @@ The envelopes have no sustain, so all notes have the same length. The filter clo
 ### Bass
 
 ```text
-instrument bass wave volume-envelope=0:27,24:21:sustain,32:0 filter-envelope=0:64,16:22 cutoff=74 resonance=56
+instrument bass wave volume=27 volume-envelope=0:64,24:50:sustain,32:0 filter-envelope=0:64,16:22 cutoff=74 resonance=56
 ```
 
 The filter makes the start of each note bright. The release has only 8 ticks, so `==` makes short, exact notes. With the default `new-note=cut`, two low notes do not mix.
@@ -170,7 +170,7 @@ The filter makes the start of each note bright. The release has only 8 ticks, so
 ### Acid bass
 
 ```text
-instrument acid wave volume-envelope=0:28,12:20:sustain,18:0 resonance=100
+instrument acid wave volume=28 volume-envelope=0:64,12:46:sustain,18:0 resonance=100
 ```
 
 The resonance is high and there is no `cutoff` option. The track moves the filter:
@@ -182,7 +182,7 @@ acid: D-3/Z14 . D-3/Z16 D-4/Z18 . D-3/Z1A F-3/Z1C .
 ### Lead
 
 ```text
-instrument lead wave volume-envelope=0:18,10:15:sustain,60:0 pitch-envelope=0:-4,4:0 pan-envelope=0:0:loop,24:-24,72:24,96:0:loop cutoff=108 new-note=release
+instrument lead wave volume=18 volume-envelope=0:64,10:53:sustain,60:0 pitch-envelope=0:-4,4:0 pan-envelope=0:0:loop,24:-24,72:24,96:0:loop cutoff=108 new-note=release
 ```
 
 Each note starts two semitones too low and comes to the correct pitch in 4 ticks. The pan envelope has a loop, so the sound moves from left to right during the full note.
@@ -190,7 +190,7 @@ Each note starts two semitones too low and comes to the correct pitch in 4 ticks
 ### Tom
 
 ```text
-instrument tom wave volume-envelope=0:44,8:32,34:0 pitch-envelope=0:16,34:-24 cutoff=58
+instrument tom wave volume=44 volume-envelope=0:64,8:47,34:0 pitch-envelope=0:16,34:-24 cutoff=58
 ```
 
 A fast decrease of the pitch makes a drum. Make the envelopes shorter for a kick, and longer for a deep tom.
