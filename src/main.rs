@@ -1,15 +1,23 @@
-use std::path::{Path, PathBuf};
+mod options;
+mod watch;
+
+use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: modc SONG.modc [-o MODULE.it]";
+use options::{Command, Options, USAGE};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
-        Ok(message) => {
-            println!("{message}");
-            ExitCode::SUCCESS
+    let result = options::parse(&args).and_then(|command| match command {
+        Command::Help => {
+            println!("{USAGE}");
+            Ok(())
         }
+        Command::Build(options) => build(&options).map(|message| println!("{message}")),
+        Command::Watch { options, player } => watch::run(&options, player.as_ref()),
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("{message}");
             ExitCode::FAILURE
@@ -17,33 +25,17 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: &[String]) -> Result<String, String> {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let (input, output) = match args[..] {
-        ["-h" | "--help"] => return Ok(USAGE.to_string()),
-        [input] if !input.starts_with('-') => {
-            (PathBuf::from(input), Path::new(input).with_extension("it"))
-        }
-        [input, "-o", output] | ["-o", output, input] => {
-            (PathBuf::from(input), PathBuf::from(output))
-        }
-        _ => return Err(USAGE.to_string()),
-    };
-    if input == output {
-        return Err(format!(
-            "the output would replace the source file {}. Use `-o` to give a different name",
-            input.display()
-        ));
-    }
-
-    let source = std::fs::read_to_string(&input)
+/// Compiles the song and writes the module. A failure does not change an existing module.
+fn build(options: &Options) -> Result<String, String> {
+    let Options { input, output } = options;
+    let source = std::fs::read_to_string(input)
         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
     let directory = input.parent().unwrap_or(Path::new(""));
     let module = modc::compile(&source, directory).map_err(|error| match error {
         error @ modc::Error::Syntax { .. } => format!("{}:{error}", input.display()),
         error => format!("{}: {error}", input.display()),
     })?;
-    std::fs::write(&output, &module)
+    std::fs::write(output, &module)
         .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
     Ok(format!("{}: {} bytes", output.display(), module.len()))
 }

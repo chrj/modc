@@ -105,6 +105,18 @@ pub fn compile(source: &str, directory: &Path) -> Result<Vec<u8>, Error> {
     Ok(it::write(&song, &audio)?)
 }
 
+/// Gives the path of each sample file that a song uses, in the order of the declarations.
+///
+/// The paths include `directory`. This function does not read the files.
+pub fn sample_paths(source: &str, directory: &Path) -> Result<Vec<PathBuf>, Error> {
+    let song = parse::parse(source)?;
+    Ok(song
+        .samples
+        .iter()
+        .map(|sample| directory.join(&sample.path))
+        .collect())
+}
+
 fn load(path: PathBuf) -> Result<wav::Audio, Error> {
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
