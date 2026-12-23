@@ -263,6 +263,8 @@ impl Parser {
             tone: None,
             fade: DEFAULT_FADE,
             new_note: NewNote::Cut,
+            volume_swing: 0,
+            pan_swing: Level::MIN,
             cutoff: None,
             resonance: None,
         };
@@ -288,11 +290,13 @@ impl Parser {
                 }
                 ("fade", value) => instrument.fade = word.number(value, 0, 256)?,
                 ("new-note", value) => instrument.new_note = parse_new_note(*word, value)?,
+                ("volume-swing", value) => instrument.volume_swing = word.number(value, 0, 100)?,
+                ("pan-swing", value) => instrument.pan_swing = word.level(value)?,
                 ("cutoff", value) => instrument.cutoff = Some(word.number(value, 0, 127)?),
                 ("resonance", value) => instrument.resonance = Some(word.number(value, 0, 127)?),
                 (other, _) => {
                     return Err(word.error(format!(
-                        "unknown instrument option `{other}`. Use `volume`, `volume-envelope`, `pan-envelope`, `pitch-envelope`, `filter-envelope`, `fade`, `new-note`, `cutoff` or `resonance`"
+                        "unknown instrument option `{other}`. Use `volume`, `volume-envelope`, `pan-envelope`, `pitch-envelope`, `filter-envelope`, `fade`, `new-note`, `volume-swing`, `pan-swing`, `cutoff` or `resonance`"
                     )))
                 }
             }
@@ -983,7 +987,7 @@ mod tests {
     fn parses_an_instrument() {
         let point = |tick, value| Point { tick, value };
         assert_eq!(
-            instrument("volume=20 volume-envelope=0:0,6:64:sustain,90:0 pan-envelope=0:-32:loop,20:32:loop:sustain,40:0:sustain filter-envelope=0:64,9999:8 fade=32 new-note=release cutoff=90 resonance=40"),
+            instrument("volume=20 volume-envelope=0:0,6:64:sustain,90:0 pan-envelope=0:-32:loop,20:32:loop:sustain,40:0:sustain filter-envelope=0:64,9999:8 fade=32 new-note=release volume-swing=15 pan-swing=8 cutoff=90 resonance=40"),
             Ok(Instrument {
                 name: "i".to_string(),
                 zones: vec![Zone::full(0)],
@@ -1005,6 +1009,8 @@ mod tests {
                 })),
                 fade: 32,
                 new_note: NewNote::Release,
+                volume_swing: 15,
+                pan_swing: Level::new(8).unwrap(),
                 cutoff: Some(90),
                 resonance: Some(40),
             })
@@ -1048,6 +1054,11 @@ mod tests {
             ("volume=65", "`65` is not a whole number from 0 to 64"),
             ("fade=257", "`257` is not a whole number from 0 to 256"),
             ("new-note=stop", "unknown new note action `stop`"),
+            (
+                "volume-swing=101",
+                "`101` is not a whole number from 0 to 100",
+            ),
+            ("pan-swing=65", "`65` is not a whole number from 0 to 64"),
             ("cutoff=128", "`128` is not a whole number from 0 to 127"),
         ];
         for (options, reason) in cases {
