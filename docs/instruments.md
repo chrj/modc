@@ -93,7 +93,7 @@ The fade-out decreases the volume to 0 in 1024 / `fade` ticks:
 | 8 | 128 | 2.6 s |
 | 0 | No fade-out | |
 
-A volume envelope without a sustain comes to its last point without a release, and the fade-out then starts. Thus the envelope `0:64,24:32` does not hold the note at 32. To hold the note, write `24:32:sustain`.
+A volume envelope without `:sustain` and `:loop` comes to its last point without a release, and the fade-out then starts. Thus the envelope `0:64,24:32` does not hold the note at 32. To hold the note, write `24:32:sustain`.
 
 The cell `^^` does not release the note. It stops the note immediately.
 
@@ -110,7 +110,7 @@ The cell `^^` does not release the note. It stops the note immediately.
 
 With the last three values, one track can play more than one note at the same time. The cells `^^` and `==` apply only to the newest note.
 
-CAUTION: With `continue`, use a volume envelope that ends at 0. If you do not, a note with a loop continues until the end of the song. To stop these notes, use the effect `S70`.
+CAUTION: With `continue`, use a volume envelope without `:sustain` and `:loop`. A new note does not release the previous note, so a sustain or a loop holds that note until the end of the song. The same occurs if there is no volume envelope and the sample has a loop. With `fade=0`, the envelope must also end at 0. To stop notes that continue, use the effect `S70`.
 
 ## The filter
 
@@ -127,11 +127,11 @@ The filter removes the frequencies above the cutoff:
 
 With `cutoff=127` and no resonance, the filter is off. A high `resonance` makes the frequencies near the cutoff louder. The filter has more effect on a bright sample, such as a saw wave, than on a dark sample.
 
-The effect `Zxx` changes the cutoff during the song:
+The effects `Z00` to `Z7F` change the cutoff during the song. `Z80` to `Z8F` change the resonance. For the cutoff, these rules apply:
 
 - If the instrument has the `cutoff` option, each new note sets the cutoff again.
-- If the instrument has no `cutoff` option, the value of `Z` stays for the next notes of the track.
-- In a cell with a note, such as `C-5/Z30`, `Z` replaces the `cutoff` option for that note.
+- If the instrument has no `cutoff` option, the value of the effect stays for the next notes of the track.
+- In a cell with a note, such as `C-5/Z30`, the effect replaces the `cutoff` option for that note.
 
 For a sweep over many notes, do not use the `cutoff` option. The recipe for the acid bass shows this.
 
