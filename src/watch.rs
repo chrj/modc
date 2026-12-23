@@ -16,9 +16,7 @@ type Stamp = Option<(SystemTime, u64)>;
 pub fn run(options: &Options, player: Option<&Player>) -> Result<(), String> {
     let mut playing = None;
     loop {
-        // The stamps are older than the compilation, so a change during it is not lost.
-        let files = files(&options.input);
-        let before = stamps(&files);
+        let (files, before) = snapshot(&options.input, |input| std::fs::read_to_string(input));
         match crate::build(options) {
             Ok(message) => {
                 println!("{message}");
@@ -33,27 +31,38 @@ pub fn run(options: &Options, player: Option<&Player>) -> Result<(), String> {
     }
 }
 
-/// The song file and its samples. If the song has a syntax error, only the song file.
-fn files(input: &Path) -> Vec<PathBuf> {
-    let directory = input.parent().unwrap_or(Path::new(""));
+/// The song file and its samples, with their stamps. If the song has a syntax error, only
+/// the song file.
+///
+/// Each stamp is older than the content that modc reads after it, so a change at any time
+/// causes a new compilation.
+fn snapshot(
+    input: &Path,
+    read: impl FnOnce(&Path) -> std::io::Result<String>,
+) -> (Vec<PathBuf>, Vec<Stamp>) {
+    let song = stamp(input);
     // `build` reports these errors.
-    let samples = std::fs::read_to_string(input)
+    let samples = read(input)
         .ok()
-        .and_then(|source| modc::sample_paths(&source, directory).ok())
+        .and_then(|source| {
+            let directory = input.parent().unwrap_or(Path::new(""));
+            modc::sample_paths(&source, directory).ok()
+        })
         .unwrap_or_default();
-    std::iter::once(input.to_path_buf())
+    let stamps = std::iter::once(song).chain(stamps(&samples)).collect();
+    let files = std::iter::once(input.to_path_buf())
         .chain(samples)
-        .collect()
+        .collect();
+    (files, stamps)
+}
+
+fn stamp(file: &Path) -> Stamp {
+    let metadata = std::fs::metadata(file).ok()?;
+    Some((metadata.modified().ok()?, metadata.len()))
 }
 
 fn stamps(files: &[PathBuf]) -> Vec<Stamp> {
-    files
-        .iter()
-        .map(|file| {
-            let metadata = std::fs::metadata(file).ok()?;
-            Some((metadata.modified().ok()?, metadata.len()))
-        })
-        .collect()
+    files.iter().map(|file| stamp(file)).collect()
 }
 
 /// Returns when the files are different from `before` and then do not change for one interval.
@@ -93,5 +102,27 @@ fn stop(playing: Option<Child>) {
             "cannot stop the player with process ID {}: {error}",
             child.id()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_save_after_the_song_is_read_is_a_change() {
+        let song = std::env::temp_dir().join(format!("modc-watch-{}.modc", std::process::id()));
+        std::fs::write(&song, "song \"T\"").unwrap();
+
+        let (files, before) = snapshot(&song, |input| {
+            let source = std::fs::read_to_string(input)?;
+            std::fs::write(input, "song \"T\"\nsample new \"new.wav\"")?;
+            Ok(source)
+        });
+        let after = stamps(&files);
+        std::fs::remove_file(&song).unwrap();
+
+        assert_eq!(files, [song]);
+        assert_ne!(before, after);
     }
 }
