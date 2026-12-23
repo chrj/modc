@@ -97,3 +97,86 @@ fn names_a_player_that_does_not_start() {
         "{error}"
     );
 }
+
+/// Tells the test players to stop at the end of the test, also when the test fails.
+#[cfg(unix)]
+struct Players(PathBuf);
+
+#[cfg(unix)]
+impl Drop for Players {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+#[cfg(unix)]
+fn succeeds(command: &str, argument: impl AsRef<std::ffi::OsStr>) -> bool {
+    Command::new("sh")
+        .args(["-c", command, "sh"])
+        .arg(argument)
+        .stderr(Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[cfg(unix)]
+#[test]
+fn starts_the_player_again_only_for_a_good_song() {
+    // Keeps a copy of the module and then writes its process ID.
+    const PLAYER: &str = r#"
+        if [ -f "$1" ]; then cp "$1" "played-$$"; fi
+        echo $$ >> players
+        while [ -e run ]; do sleep 0.05; done
+    "#;
+    let directory = directory("restart");
+    let file = |name: &str| directory.join(name);
+    let players = || -> Vec<String> {
+        std::fs::read_to_string(file("players"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+    let is_alive = |player: &str| succeeds(r#"kill -0 "$1""#, player);
+
+    std::fs::write(file("s.modc"), SONG).unwrap();
+    std::fs::write(file("a.wav"), wav(4)).unwrap();
+    std::fs::write(file("player.sh"), PLAYER).unwrap();
+    std::fs::write(file("run"), "").unwrap();
+    let _players = Players(file("run"));
+    let _watcher = Watcher(
+        Command::new(env!("CARGO_BIN_EXE_modc"))
+            .args(["--watch", "--play", "sh player.sh", "s.modc"])
+            .current_dir(&directory)
+            .stdout(Stdio::null())
+            .stderr(std::fs::File::create(file("errors")).unwrap())
+            .spawn()
+            .unwrap(),
+    );
+    wait_until("the first player", || players().len() == 1);
+    let first = players().remove(0);
+    assert!(contains(&file(&format!("played-{first}")), "First"));
+
+    std::fs::write(file("s.modc"), SONG.replace("First", "Second")).unwrap();
+    wait_until("the second player", || players().len() == 2);
+    let second = players().remove(1);
+    assert!(contains(&file(&format!("played-{second}")), "Second"));
+    assert!(!is_alive(&first), "two players at the same time");
+
+    std::fs::write(file("s.modc"), "melody").unwrap();
+    wait_until("the error", || {
+        contains(&file("errors"), "unknown declaration `melody`")
+    });
+    assert!(is_alive(&second), "an error stopped the player");
+    assert_eq!(players().len(), 2);
+
+    // modc cannot complete the write to a pipe before the test reads the pipe.
+    std::fs::remove_file(file("s.it")).unwrap();
+    assert!(succeeds(r#"mkfifo "$1""#, file("s.it")));
+    std::fs::write(file("s.modc"), SONG.replace("First", "Third")).unwrap();
+    wait_until("the stop before the write", || !is_alive(&second));
+    assert_eq!(players().len(), 2);
+    assert!(contains(&file("s.it"), "Third"));
+    wait_until("the third player", || players().len() == 3);
+}
