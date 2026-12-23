@@ -66,7 +66,7 @@ A track starts with the name of a sample and a colon. It continues until the nex
 | `o` | Play the root note at half volume. |
 | `C-3`, `F#4` | Play a note. `C-5` is middle C. |
 | `^^` | Cut the note. |
-| `A02` | An Impulse Tracker effect. |
+| `A02` | An Impulse Tracker effect. Refer to [Effects](docs/effects.md). |
 | `C-3:40/H63` | A note with a volume and an effect. Each part is optional. |
 
 - You can write `x`, `o` and `.` together: `x..o`.
