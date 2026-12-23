@@ -1,4 +1,4 @@
-//! Makes the WAV files for `examples/winter.modc`.
+//! Makes the WAV files for the example songs.
 
 use std::f64::consts::TAU;
 use std::path::Path;
@@ -6,6 +6,8 @@ use std::path::Path;
 const RATE: u32 = 44_100;
 /// One cycle with this length is a middle C at `RATE`.
 const CYCLE: usize = 169;
+/// 100 cycles of a middle C at `RATE`.
+const SOLO_LOOP: usize = 16_856;
 
 fn main() -> std::io::Result<()> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/samples");
@@ -41,14 +43,94 @@ fn main() -> std::io::Result<()> {
     ] {
         std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
     }
+    write_big_beat(&directory, &noise)?;
     println!("{}", directory.display());
     Ok(())
 }
 
+/// Makes the chord, the lead and the riser for `examples/bigbeat.modc`.
+fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
+    let hiss = |t: f64| noise[(t * f64::from(RATE)) as usize % noise.len()];
+
+    // An E minor seventh chord. The root is the E above middle C.
+    let chord: Vec<f64> = [0.0, 3.0, 7.0, 10.0]
+        .iter()
+        .map(|semitones: &f64| saw(0.35, 329.63 * (semitones / 12.0).exp2()))
+        .fold(vec![0.0; seconds(0.35)], |sum, voice| {
+            sum.iter().zip(voice).map(|(a, b)| a + b * 0.3).collect()
+        });
+    let stab: Vec<f64> = low_pass(&chord, 1.5, |t| 500.0 + 5000.0 * (-t * 14.0).exp())
+        .into_iter()
+        .zip(fade(0.35, 0.1))
+        .map(|(v, level)| 0.8 * drive(1.5 * v) * level)
+        .collect();
+    // Two saws make 100 and 101 cycles in `SOLO_LOOP` frames, so the loop has no click.
+    let solo: Vec<f64> = (0..3 * SOLO_LOOP)
+        .map(|frame| {
+            let position = frame as f64 / SOLO_LOOP as f64;
+            let wave = |cycles: f64| 1.0 - 2.0 * (position * cycles).fract();
+            drive(2.2 * (wave(100.0) + wave(101.0)))
+        })
+        .collect();
+    let solo: Vec<f64> = low_pass(&solo, 1.8, |_| 3200.0)
+        .into_iter()
+        .map(|v| 0.6 * v)
+        .collect();
+    let riser = render(3.75, hiss);
+    let riser: Vec<f64> = low_pass(&riser, 5.0, |t| 200.0 * (t * 1.3).exp2().powf(1.15))
+        .into_iter()
+        .enumerate()
+        .map(|(frame, v)| 0.35 * v * frame as f64 / seconds(3.75) as f64)
+        .collect();
+
+    for (name, frames) in [("bb-stab", stab), ("bb-solo", solo), ("bb-riser", riser)] {
+        std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
+    }
+    Ok(())
+}
+
 fn render(seconds: f64, voice: impl Fn(f64) -> f64) -> Vec<f64> {
-    let frames = (seconds * f64::from(RATE)) as usize;
-    (0..frames)
+    (0..self::seconds(seconds))
         .map(|frame| voice(frame as f64 / f64::from(RATE)))
+        .collect()
+}
+
+/// The number of frames in a period of time.
+fn seconds(seconds: f64) -> usize {
+    (seconds * f64::from(RATE)) as usize
+}
+
+/// Soft distortion. The result is always between -1 and 1.
+fn drive(value: f64) -> f64 {
+    value.tanh()
+}
+
+fn saw(seconds: f64, frequency: f64) -> Vec<f64> {
+    render(seconds, |t| 1.0 - 2.0 * (t * frequency).fract())
+}
+
+/// Levels that are 1 and then decrease to 0 in the last `release` seconds.
+fn fade(seconds: f64, release: f64) -> Vec<f64> {
+    render(seconds, |t| ((seconds - t) / release).min(1.0))
+}
+
+/// A resonant state variable filter. `cutoff` gives the frequency at each time.
+fn low_pass(input: &[f64], resonance: f64, cutoff: impl Fn(f64) -> f64) -> Vec<f64> {
+    let (mut band, mut low) = (0.0, 0.0);
+    input
+        .iter()
+        .enumerate()
+        .map(|(frame, value)| {
+            let frequency = cutoff(frame as f64 / f64::from(RATE)).min(18_000.0);
+            let g = (TAU / 2.0 * frequency / f64::from(RATE)).tan();
+            let k = 1.0 / resonance;
+            let high = (value - low - (g + k) * band) / (1.0 + g * (g + k));
+            let middle = g * high + band;
+            band = g * high + middle;
+            let out = g * middle + low;
+            low = g * middle + out;
+            out
+        })
         .collect()
 }
 

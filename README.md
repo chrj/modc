@@ -8,7 +8,7 @@ modc compiles a text file and WAV samples to an Impulse Tracker (`.it`) module. 
 cargo install modc
 ```
 
-## Try the example
+## Try the examples
 
 Run these commands in a clone of this repository.
 
@@ -17,6 +17,11 @@ cargo run --example demo_samples        # makes the WAV files
 cargo run -- examples/winter.modc       # makes examples/winter.it
 ffplay examples/winter.it
 ```
+
+| Song | Shows |
+|---|---|
+| `examples/winter.modc` | Arpeggio chords and an echo |
+| `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums and bass, note slides, vibrato and volume slides |
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 
