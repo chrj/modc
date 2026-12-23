@@ -22,7 +22,7 @@ ffplay examples/winter.it
 |---|---|
 | `examples/winter.modc` | Arpeggio chords and an echo |
 | `examples/instrument-demo.modc` | Six instruments from one sample: envelopes, filter sweeps, releases and overlapping notes |
-| `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums and bass, note slides, vibrato and volume slides |
+| `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums, a bass with one sample for each string, note slides, vibrato and volume slides |
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 
@@ -105,6 +105,14 @@ pattern verse rows=32 {
 
 The options `volume`, `pan`, `root` and `loop` of the sample apply to the instrument too. A sample and an instrument cannot have the same name.
 
+An instrument can also use a different sample for each range of notes:
+
+```text
+instrument bass low:..G#2 middle:A-2..G#3 high:A-3..
+```
+
+In such an instrument, the cells `x` and `o` are errors, because there is no single root note. A note that is not in a range is also an error.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `volume` | 64 | 0 to 64. It multiplies the volume of the note. |
@@ -130,7 +138,6 @@ Each sample and each instrument has its own channel. If a pattern has two tracks
 ## Limits
 
 - modc writes only IT modules.
-- An instrument plays one sample for all notes.
 - An effect parameter is always two hexadecimal digits.
 
 ## License
