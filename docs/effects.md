@@ -218,7 +218,7 @@ To play an introduction one time and then repeat the song, put `B01` on the last
 
 ## Effects for songs with instruments
 
-These effects work only if the song declares an [instrument](../README.md#instruments). They then work on all tracks. A plain sample has no envelopes and no fade-out.
+These effects work only if the song declares an [instrument](../README.md#instruments). They then work on all tracks. For the use of the filter, refer to [Instruments](instruments.md#the-filter). A plain sample has no envelopes and no fade-out.
 
 | Effect | Result |
 |---|---|
