@@ -341,8 +341,8 @@ pattern end rows=32 {
   hat:   [A07 A05]*16
   crash: x .*31
   kick:  x .*31
-  estring:  E-2 . . . . . . . | .*8
-            .*16
+  estring:  E-2 .*31
+  gstring:  ^^ .*31
   stab:  E-5 .*31
   cowbell: .*24 x .*7
 }
