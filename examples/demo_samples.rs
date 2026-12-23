@@ -49,6 +49,8 @@ fn main() -> std::io::Result<()> {
 }
 
 /// Makes the chord, the lead and the riser for `examples/bigbeat.modc`.
+///
+/// `examples/instrument-demo.modc` also uses the lead.
 fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
     let hiss = |t: f64| noise[(t * f64::from(RATE)) as usize % noise.len()];
 
