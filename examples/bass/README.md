@@ -4,7 +4,7 @@ These samples are recordings of a real bass guitar, a Squier Jazz Bass. They com
 
 The authors published the recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). You can use them for all purposes, and credit is not necessary. The files in this directory have the same license, not the MIT license of modc.
 
-Each file is shorter than the recording and has a small quantity of distortion. The tuning is also more accurate.
+Each file is shorter than the recording, and its tuning is more accurate. It is a mix of two layers: the lowest harmonic without distortion, and the higher harmonics with much distortion (fuzz).
 
 | File | Recording | Root note in modc |
 |---|---|---|
