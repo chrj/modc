@@ -1,0 +1,132 @@
+// Big beat with a French house solo, in E minor.
+song "Voltage Sunday" tempo=130 speed=6
+
+sample kick  "samples/bb-kick.wav"
+sample snare "samples/bb-snare.wav" volume=52
+sample tom   "samples/bb-tom.wav"   volume=52 pan=24
+sample hat   "samples/bb-hat.wav"   volume=30 pan=40
+sample open  "samples/bb-open.wav"  volume=26 pan=42
+sample crash "samples/bb-crash.wav" volume=34 pan=26
+sample acid  "samples/bb-acid.wav"  volume=46 root=E-3
+sample stab  "samples/bb-stab.wav"  volume=42 root=E-5 pan=22
+sample solo  "samples/bb-solo.wav"  volume=38 loop=16856..33712
+sample riser "samples/bb-riser.wav" volume=40
+
+// The first `hat` track of each pattern makes the swing. It changes the speed on each
+// row, so the first row of each pair is longer.
+pattern intro {
+  hat:   [A07 A05]*32
+  hat:   [x.o. x.o. x.o. x...]*4
+  kick:  .*32 [x.x. .... ..x. ....]*2
+  snare: .*32 .... x..o .o.. x..o | .... x..o xx.x xxxx
+  acid:  E-3:20 . E-3:20 E-4:20 . E-3:20 . G-3:20 | . E-3:20 . D-4:20 E-4:20 . B-3:20 D-4:20
+         E-3:26 . E-3:26 E-4:26 . E-3:26 . G-3:26 | . A-3:26 . A#3:26 B-3:26 . D-4:26 B-3:26
+         E-3:34 . E-3:34 E-4:34 . E-3:34 . G-3:34 | . E-3:34 . D-4:34 E-4:34 . B-3:34 D-4:34
+         E-3:40 . E-3:40 E-4:40 . E-3:40 . G-3:40 | . A-3:40 . A#3:40 B-3:40 . D-4:40 B-3:40
+  riser: .*32 x .*31
+}
+
+pattern groove {
+  hat:   [A07 A05]*32
+  crash: x .*63
+  kick:  [x.x. .... ..x. .... | x.x. .... .xx. ....]*2
+  snare: [.... x..o .o.. x..o | .... x..o .o.. x.oo]*2
+  hat:   [x.o. x.o. x.o. x...]*4
+  open:  [.*14 x .]*4
+  acid:  [E-3 . E-3 E-4 . E-3 . G-3 | . E-3 . D-4 E-4 . B-3 D-4
+          E-3 . E-3 E-4 . E-3 . G-3 | . A-3 . A#3 B-3 . D-4 B-3]*2
+}
+
+pattern stabs {
+  hat:   [A07 A05]*32
+  kick:  [x.x. .... ..x. .... | x.x. .... .xx. ....]*2
+  snare: [.... x..o .o.. x..o | .... x..o .o.. x.oo]*2
+  hat:   [x.o. x.o. x.o. x...]*4
+  open:  [.*14 x .]*4
+  acid:  [E-3 . E-3 E-4 . E-3 . G-3 | . E-3 . D-4 E-4 . B-3 D-4
+          E-3 . E-3 E-4 . E-3 . G-3 | . A-3 . A#3 B-3 . D-4 B-3]*2
+  stab:  [.*3 E-5 . . E-5 . | .*8 | .*3 E-5 . . G-5 . | . . D-5 . . . . .]*2
+}
+
+// A drum solo. Q03 plays the hit again every three ticks, and O08 starts late in the sample.
+pattern drums {
+  hat:   [A07 A05]*32
+  crash: x .*47 x .*15
+  kick:  x.x. ..x. .x.. x... | x.x. ..x. .x.. x... | x..x ..x. x..x ..x. | x... x... x.x. ....
+  snare: .... x..o .o.. x.oo | .... x..o oo.x . . x/Q03 . | ..x. .x.. x..x .xxx | x.xx .xx. x/Q03 x/Q03 x/Q02 x/Q02 ....
+  tom:   .*16 | .*12 E-5 . C-5 . | C-6 C-6 . A-5 A-5 . G-5 G-5 | . E-5 E-5 . C-5 C-5 A-4 A-4
+         .*12 E-6 C-6 G-5 C-5
+  hat:   x.xx x.xx x.xx x.x. | x.xx x.xx x.xx x/O08 .x. | x.x. x.x. x.x. x.x. | [x...]*4
+  riser: .*32 x .*31
+}
+
+pattern solo1 {
+  hat:   [A07 A05]*32
+  crash: x .*63
+  kick:  [x.x. .... ..x. .... | x.x. .... .xx. ....]*2
+  snare: [.... x..o .o.. x..o | .... x..o .o.. x.oo]*2
+  hat:   [x.o. x.o. x.o. x...]*4
+  open:  [.*14 x .]*4
+  acid:  [E-3 . E-3 E-4 . E-3 . G-3 | . E-3 . D-4 E-4 . B-3 D-4
+          E-3 . E-3 E-4 . E-3 . G-3 | . A-3 . A#3 B-3 . D-4 B-3]*2
+  solo:  E-5 . G-5 . A-5 . A#5 B-5 | . H84 H00 H00 D-6 . B-5 .
+         A-5 . G-5 A-5 . G-5 E-5 . | D-5 . E-5 . H84 H00 H00 ^^
+         G-5 . A-5 . B-5 . D-6 . | E-6 . D-6 E-6 . D-6 B-5 .
+         A-5 A#5 A-5 G-5 E-5 . G-5 . | E-5 . H84 H00 H00 H00 H00 ^^
+  // The echo of the solo.
+  solo:  . . . E-5:18 . G-5:18 . A-5:18 | . A#5:18 B-5:18 . . . . D-6:18
+         . B-5:18 . A-5:18 . G-5:18 A-5:18 . | G-5:18 E-5:18 . D-5:18 . E-5:18 . .
+         . . ^^ G-5:18 . A-5:18 . B-5:18 | . D-6:18 . E-6:18 . D-6:18 E-6:18 .
+         D-6:18 B-5:18 . A-5:18 A#5:18 A-5:18 G-5:18 E-5:18 | . G-5:18 . E-5:18 . . . ^^
+}
+
+pattern solo2 {
+  hat:   [A07 A05]*32
+  crash: x .*63
+  kick:  [x...]*16
+  snare: [.... x... .... x..o]*4
+  hat:   [x.ox]*16
+  open:  [..x.]*16
+  acid:  [E-3 . E-4 E-3 . E-3 E-4 .]*2 [C-3 . C-4 C-3 . C-3 C-4 .]*2
+         [G-3 . G-4 G-3 . G-3 G-4 .]*2 [D-3 . D-4 D-3 . D-3 D-4 .]*2
+  solo:  E-6 B-5 G-5 E-6 B-5 G-5 E-6 B-5 | G-5 E-6 B-5 G-5 F#6 B-5 G-5 B-5
+         E-6 C-6 G-5 E-6 C-6 G-5 E-6 C-6 | G-5 E-6 C-6 G-5 G-6 C-6 G-5 C-6
+         D-6 B-5 G-5 D-6 B-5 G-5 D-6 B-5 | G-5 D-6 B-5 G-5 E-6 B-5 G-5 B-5
+         D-6 A-5 F#5 D-6 A-5 F#5 D-6 A-5 | F#5 D-6 A-5 F#5 A-6 F#6 D-6 A-5
+  // The echo of the solo.
+  solo:  . . . E-6:18 B-5:18 G-5:18 E-6:18 B-5:18 | G-5:18 E-6:18 B-5:18 G-5:18 E-6:18 B-5:18 G-5:18 F#6:18
+         B-5:18 G-5:18 B-5:18 E-6:18 C-6:18 G-5:18 E-6:18 C-6:18 | G-5:18 E-6:18 C-6:18 G-5:18 E-6:18 C-6:18 G-5:18 G-6:18
+         C-6:18 G-5:18 C-6:18 D-6:18 B-5:18 G-5:18 D-6:18 B-5:18 | G-5:18 D-6:18 B-5:18 G-5:18 D-6:18 B-5:18 G-5:18 E-6:18
+         B-5:18 G-5:18 B-5:18 D-6:18 A-5:18 F#5:18 D-6:18 A-5:18 | F#5:18 D-6:18 A-5:18 F#5:18 D-6:18 A-5:18 F#5:18 A-6:18
+}
+
+pattern solo3 {
+  hat:   [A07 A05]*32
+  crash: x .*63
+  kick:  [x...]*16
+  snare: [.... x... .... x..o]*4
+  hat:   [x.ox]*16
+  open:  [..x.]*16
+  acid:  [E-3 . E-4 E-3 . E-3 E-4 .]*2 [C-3 . C-4 C-3 . C-3 C-4 .]*2
+         [G-3 . G-4 G-3 . G-3 G-4 .]*2 [D-3 . D-4 D-3 . D-3 D-4 .]*2
+  stab:  .*3 E-5 . . E-5 . | .*8 | .*32 | .*3 B-4 . . B-4 . | .*8
+  solo:  G-6 . A-6/G18 G00 G00 G00 . . | H86 H00 H00 H00 G-6 . E-6 .
+         D-6 . E-6 . G-6 . E-6 . | D-6 . B-5 . A-5 . B-5 .
+         E-6 . D-6 B-5 . A-5 B-5 . | E-6 . G-6 . A-6 . B-6 .
+         A-6 . H86 H00 H00 H00 H00 H00 | H00 H00 D04 D00 D00 D00 D00 ^^
+  // The echo of the solo.
+  solo:  . . . G-6:18 . A-6:18 . . | . . . . . . . G-6:18
+         . E-6:18 . D-6:18 . E-6:18 . G-6:18 | . E-6:18 . D-6:18 . B-5:18 . A-5:18
+         . B-5:18 . E-6:18 . D-6:18 B-5:18 . | A-5:18 B-5:18 . E-6:18 . G-6:18 . A-6:18
+         . B-6:18 . A-6:18 . . . . | . . . . . . . ^^
+}
+
+pattern end rows=32 {
+  hat:   [A07 A05]*16
+  crash: x .*31
+  kick:  x .*31
+  acid:  E-3 .*31
+  stab:  E-5 .*31
+}
+
+order intro groove stabs drums solo1 solo2 solo3 stabs end
