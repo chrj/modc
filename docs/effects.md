@@ -38,7 +38,7 @@ lead: C-5/H84 H00 H00 H00
 lead: C-5/H84 H00*15
 ```
 
-Each channel remembers its parameters. `E`, `F` and `G` share one memory, so `E00` after `F04` slides down by 4. For the effects `A`, `B`, `C`, `V` and `X`, `00` is a value and not a repeat.
+Each channel remembers its parameters. `E`, `F` and `G` share one memory, so `E00` after `F04` slides down by 4. For the effects `B`, `C`, `M`, `V` and `X`, `00` is a value and not a repeat. For example, `M00` makes the channel silent. `A00` has no result.
 
 ## Volume
 
@@ -123,7 +123,7 @@ The arpeggio changes the note on each tick, so one channel can play a chord with
 lead: A-4/J37 J00*7 | F-4/J47 J00*7
 ```
 
-At speed 3 or 6, each note of the chord has the same length. At other speeds, some notes are longer.
+If the speed is a multiple of 3, for example 3, 6 or 9, each note of the chord has the same length. At other speeds, some notes are longer.
 
 ## Hits and samples
 
@@ -170,7 +170,7 @@ Impulse Tracker does not start a sample again after the sample ends. If `Q` has 
 hat: x x/SD1 x x/SD2 | x/SC2 x/SC2 x x/SC1
 ```
 
-If y is equal to the speed or higher, `SC` does not cut the note, and `SD` does not play it on that row.
+The minimum is one tick: `SC0` is the same as `SC1`, and `SD0` is the same as `SD1`. If y is equal to the speed or higher, `SC` does not cut the note, and `SD` does not play it on that row.
 
 ## Pan
 
@@ -207,10 +207,10 @@ Different speeds on alternate rows make a swing. Use a separate track, because e
 
 ```text
 hat: [A07 A05]*16
-hat: [x.x.]*8
+hat: [xxxx]*8
 ```
 
-Two rows still have 12 ticks, so the length of the song does not change. `A08 A04` is a stronger swing. Write the swing in each pattern of the song. If you do not, the next pattern plays with the last speed.
+The time between the hits is 7 ticks, then 5 ticks. If there are hits only on each second row, the swing has no result, because two rows always have 12 ticks. For the same reason, the length of the song does not change. `A08 A04` is a stronger swing. Write the swing in each pattern of the song. If you do not, the next pattern plays with the last speed.
 
 ### An end that loops
 
