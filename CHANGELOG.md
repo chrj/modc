@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/chrj/modc/compare/v0.2.0...v0.3.0) - 2026-12-23
+
+### Added
+
+- [25] add random volume and pan to instruments ([#29](https://github.com/chrj/modc/pull/29))
+- [24] use a different sample for each range of notes ([#28](https://github.com/chrj/modc/pull/28))
+- [23] add a volume option to instruments ([#27](https://github.com/chrj/modc/pull/27))
+- [4] add instruments with envelopes, filters and new note actions ([#19](https://github.com/chrj/modc/pull/19))
+
+### Documentation
+
+- add a guide to instruments ([#22](https://github.com/chrj/modc/pull/22))
+- add an instrument demo song ([#21](https://github.com/chrj/modc/pull/21))
+
 ## [0.2.0](https://github.com/chrj/modc/compare/v0.1.0...v0.2.0) - 2026-12-23
 
 ### Added
