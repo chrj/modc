@@ -216,12 +216,20 @@ The time between the hits is 7 ticks, then 5 ticks. If there are hits only on ea
 
 To play an introduction one time and then repeat the song, put `B01` on the last row of the last pattern. The player then goes to the second entry of the order.
 
-## Effects that do not work
+## Effects for songs with instruments
 
-modc writes modules in sample mode. These effects have no result:
+These effects work only if the song declares an [instrument](../README.md#instruments). They then work on all tracks. A plain sample has no envelopes and no fade-out.
 
-- `Zxx`, the filter
-- `S70` to `S7C`, which control new note actions and envelopes
+| Effect | Result |
+|---|---|
+| `Z00` to `Z7F` | Set the cutoff of the filter. `7F` is open. |
+| `Z80` to `Z8F` | Set the resonance of the filter. |
+| `S70` | Cut the previous notes that continue to play. |
+| `S71`, `S72` | Release or fade these notes. |
+| `S73` to `S76` | Change `new-note` for the current note: cut, continue, release or fade. |
+| `S77`, `S78` | Stop or start the volume envelope. |
+| `S79`, `S7A` | Stop or start the pan envelope. |
+| `S7B`, `S7C` | Stop or start the pitch or filter envelope. |
 
 ## The source of the numbers
 
