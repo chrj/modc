@@ -20,7 +20,17 @@ ffplay examples/winter.it
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 
-Usage: `modc SONG.modc [-o MODULE.it]`
+Usage: `modc SONG.modc [-o MODULE.it] [--watch [--play COMMAND]]`
+
+## Watch mode
+
+```sh
+modc song.modc --watch --play "ffplay -nodisp -loglevel error"
+```
+
+With `--watch`, modc compiles the song again after each change to the song file or to one of its samples. If the song has an error, modc shows the error and keeps the last good module.
+
+With `--play`, modc starts the command after each good compilation and adds the path of the module as the last argument. It stops the previous player first. modc divides the command at spaces and does not use a shell. To stop modc and the player, press Ctrl+C.
 
 ## Language
 
