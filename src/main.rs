@@ -25,17 +25,24 @@ fn main() -> ExitCode {
     }
 }
 
-/// Compiles the song and writes the module. A failure does not change an existing module.
 fn build(options: &Options) -> Result<String, String> {
-    let Options { input, output } = options;
+    write(options, &compile(options)?)
+}
+
+fn compile(options: &Options) -> Result<Vec<u8>, String> {
+    let input = &options.input;
     let source = std::fs::read_to_string(input)
         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
     let directory = input.parent().unwrap_or(Path::new(""));
-    let module = modc::compile(&source, directory).map_err(|error| match error {
+    modc::compile(&source, directory).map_err(|error| match error {
         error @ modc::Error::Syntax { .. } => format!("{}:{error}", input.display()),
         error => format!("{}: {error}", input.display()),
-    })?;
-    std::fs::write(output, &module)
+    })
+}
+
+fn write(options: &Options, module: &[u8]) -> Result<String, String> {
+    let output = &options.output;
+    std::fs::write(output, module)
         .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
     Ok(format!("{}: {} bytes", output.display(), module.len()))
 }

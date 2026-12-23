@@ -12,36 +12,79 @@ const INTERVAL: Duration = Duration::from_millis(200);
 /// The state of one file. It is `None` when the file is not available.
 type Stamp = Option<(SystemTime, u64)>;
 
+/// The song file and its samples, with their stamps.
+type Snapshot = Vec<(PathBuf, Stamp)>;
+
 /// Compiles the song after each change. This function returns only if the player does not start.
 pub fn run(options: &Options, player: Option<&Player>) -> Result<(), String> {
     let mut playing = None;
+    let mut changes = Changes::default();
     loop {
-        let (files, before) = snapshot(&options.input, |input| std::fs::read_to_string(input));
-        match crate::build(options) {
-            Ok(message) => {
-                println!("{message}");
-                if let Some(player) = player {
-                    stop(playing.take());
-                    playing = Some(start(player, &options.output)?);
-                }
+        let now = snapshot(&options.input, |input| std::fs::read_to_string(input));
+        if changes.is_ready(now) {
+            match crate::compile(options) {
+                Ok(module) => publish(options, &module, player, &mut playing)?,
+                Err(message) => eprintln!("{message}"),
             }
-            Err(message) => eprintln!("{message}"),
         }
-        wait_for_change(&files, before);
+        sleep(INTERVAL);
     }
 }
 
-/// The song file and its samples, with their stamps. If the song has a syntax error, only
-/// the song file.
+/// Writes the module and starts the player again.
 ///
-/// Each stamp is older than the content that modc reads after it, so a change at any time
-/// causes a new compilation.
-fn snapshot(
-    input: &Path,
-    read: impl FnOnce(&Path) -> std::io::Result<String>,
-) -> (Vec<PathBuf>, Vec<Stamp>) {
-    let song = stamp(input);
-    // `build` reports these errors.
+/// The previous player stops first, because it can have the old module open.
+fn publish(
+    options: &Options,
+    module: &[u8],
+    player: Option<&Player>,
+    playing: &mut Option<Child>,
+) -> Result<(), String> {
+    stop(playing.take());
+    match crate::write(options, module) {
+        Ok(message) => println!("{message}"),
+        Err(message) => {
+            eprintln!("{message}");
+            return Ok(());
+        }
+    }
+    if let Some(player) = player {
+        *playing = Some(start(player, &options.output)?);
+    }
+    Ok(())
+}
+
+/// Finds the time to compile from a sequence of snapshots.
+#[derive(Default)]
+struct Changes {
+    last: Option<Snapshot>,
+    compiled: Option<Snapshot>,
+}
+
+impl Changes {
+    /// Tells if the files are different from the last compilation and do not change now.
+    ///
+    /// The files do not change when two snapshots in sequence are equal. Thus modc does not
+    /// read a file that a different program still writes.
+    fn is_ready(&mut self, now: Snapshot) -> bool {
+        let now = Some(now);
+        let ready = now == self.last && now != self.compiled;
+        if ready {
+            self.compiled.clone_from(&now);
+        }
+        self.last = now;
+        ready
+    }
+}
+
+/// Reads the state of the song and its samples. If the song has a syntax error, the snapshot
+/// contains only the song file.
+///
+/// The stamp of the song is older than the content that modc reads after it. Thus a change
+/// at any time makes the next snapshot different.
+fn snapshot(input: &Path, read: impl FnOnce(&Path) -> std::io::Result<String>) -> Snapshot {
+    let song = (input.to_path_buf(), stamp(input));
+    // `compile` reports these errors.
     let samples = read(input)
         .ok()
         .and_then(|source| {
@@ -49,33 +92,16 @@ fn snapshot(
             modc::sample_paths(&source, directory).ok()
         })
         .unwrap_or_default();
-    let stamps = std::iter::once(song).chain(stamps(&samples)).collect();
-    let files = std::iter::once(input.to_path_buf())
-        .chain(samples)
-        .collect();
-    (files, stamps)
+    let samples = samples.into_iter().map(|path| {
+        let stamp = stamp(&path);
+        (path, stamp)
+    });
+    std::iter::once(song).chain(samples).collect()
 }
 
 fn stamp(file: &Path) -> Stamp {
     let metadata = std::fs::metadata(file).ok()?;
     Some((metadata.modified().ok()?, metadata.len()))
-}
-
-fn stamps(files: &[PathBuf]) -> Vec<Stamp> {
-    files.iter().map(|file| stamp(file)).collect()
-}
-
-/// Returns when the files are different from `before` and then do not change for one interval.
-fn wait_for_change(files: &[PathBuf], before: Vec<Stamp>) {
-    let mut last = before.clone();
-    loop {
-        sleep(INTERVAL);
-        let now = stamps(files);
-        if now != before && now == last {
-            return;
-        }
-        last = now;
-    }
 }
 
 fn start(player: &Player, module: &Path) -> Result<Child, String> {
@@ -114,15 +140,36 @@ mod tests {
         let song = std::env::temp_dir().join(format!("modc-watch-{}.modc", std::process::id()));
         std::fs::write(&song, "song \"T\"").unwrap();
 
-        let (files, before) = snapshot(&song, |input| {
+        let before = snapshot(&song, |input| {
             let source = std::fs::read_to_string(input)?;
             std::fs::write(input, "song \"T\"\nsample new \"new.wav\"")?;
             Ok(source)
         });
-        let after = stamps(&files);
+        let after = stamp(&song);
         std::fs::remove_file(&song).unwrap();
 
-        assert_eq!(files, [song]);
-        assert_ne!(before, after);
+        assert_eq!(before.len(), 1);
+        assert_ne!(before[0].1, after);
+    }
+
+    #[test]
+    fn compiles_when_all_files_are_stable() {
+        let file = |name: &str, size| (PathBuf::from(name), Some((SystemTime::UNIX_EPOCH, size)));
+        let old = vec![file("s.modc", 10)];
+        // The song now uses a sample that a different program still writes.
+        let partial = vec![file("s.modc", 20), file("new.wav", 1)];
+        let complete = vec![file("s.modc", 20), file("new.wav", 2)];
+
+        let mut changes = Changes::default();
+        let ready: Vec<bool> = [
+            &old, &old, &old, &partial, &complete, &complete, &complete, &old, &old,
+        ]
+        .into_iter()
+        .map(|snapshot| changes.is_ready(snapshot.clone()))
+        .collect();
+        assert_eq!(
+            ready,
+            [false, true, false, false, false, true, false, false, true]
+        );
     }
 }
