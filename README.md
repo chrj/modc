@@ -107,6 +107,7 @@ The options `volume`, `pan`, `root` and `loop` of the sample apply to the instru
 
 | Option | Default | Meaning |
 |---|---|---|
+| `volume` | 64 | 0 to 64. It multiplies the volume of the note. |
 | `volume-envelope` | none | Values from 0 to 64. 64 is the volume of the note. |
 | `pan-envelope` | none | Values from -32 (left) to 32 (right). 0 is the pan of the note. |
 | `pitch-envelope` | none | Values from -32 to 32, in half semitones. 24 is an octave higher. |

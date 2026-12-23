@@ -242,8 +242,9 @@ impl Parser {
         let mut instrument = Instrument {
             name: name.text.to_string(),
             sample: index,
-            volume: None,
-            pan: None,
+            volume: Level::MAX,
+            volume_envelope: None,
+            pan_envelope: None,
             tone: None,
             fade: DEFAULT_FADE,
             new_note: NewNote::Cut,
@@ -252,11 +253,12 @@ impl Parser {
         };
         for word in options {
             match word.option()? {
+                ("volume", value) => instrument.volume = word.level(value)?,
                 ("volume-envelope", value) => {
-                    instrument.volume = Some(parse_envelope(*word, value, 0, 64)?)
+                    instrument.volume_envelope = Some(parse_envelope(*word, value, 0, 64)?)
                 }
                 ("pan-envelope", value) => {
-                    instrument.pan = Some(parse_envelope(*word, value, -32, 32)?)
+                    instrument.pan_envelope = Some(parse_envelope(*word, value, -32, 32)?)
                 }
                 ("pitch-envelope" | "filter-envelope", _) if instrument.tone.is_some() => {
                     return Err(word.error(
@@ -275,7 +277,7 @@ impl Parser {
                 ("resonance", value) => instrument.resonance = Some(word.number(value, 0, 127)?),
                 (other, _) => {
                     return Err(word.error(format!(
-                        "unknown instrument option `{other}`. Use `volume-envelope`, `pan-envelope`, `pitch-envelope`, `filter-envelope`, `fade`, `new-note`, `cutoff` or `resonance`"
+                        "unknown instrument option `{other}`. Use `volume`, `volume-envelope`, `pan-envelope`, `pitch-envelope`, `filter-envelope`, `fade`, `new-note`, `cutoff` or `resonance`"
                     )))
                 }
             }
@@ -881,16 +883,17 @@ mod tests {
     fn parses_an_instrument() {
         let point = |tick, value| Point { tick, value };
         assert_eq!(
-            instrument("volume-envelope=0:0,6:64:sustain,90:0 pan-envelope=0:-32:loop,20:32:loop:sustain,40:0:sustain filter-envelope=0:64,9999:8 fade=32 new-note=release cutoff=90 resonance=40"),
+            instrument("volume=20 volume-envelope=0:0,6:64:sustain,90:0 pan-envelope=0:-32:loop,20:32:loop:sustain,40:0:sustain filter-envelope=0:64,9999:8 fade=32 new-note=release cutoff=90 resonance=40"),
             Ok(Instrument {
                 name: "i".to_string(),
                 sample: 0,
-                volume: Some(Envelope {
+                volume: Level::new(20).unwrap(),
+                volume_envelope: Some(Envelope {
                     points: vec![point(0, 0), point(6, 64), point(90, 0)],
                     looping: None,
                     sustain: Some(Span { first: 1, last: 1 }),
                 }),
-                pan: Some(Envelope {
+                pan_envelope: Some(Envelope {
                     points: vec![point(0, -32), point(20, 32), point(40, 0)],
                     looping: Some(Span { first: 0, last: 1 }),
                     sustain: Some(Span { first: 1, last: 2 }),
@@ -942,6 +945,7 @@ mod tests {
                 "write the mark `sustain` on one point or on two points",
             ),
             (&too_many, "the envelope has more than 25 points"),
+            ("volume=65", "`65` is not a whole number from 0 to 64"),
             ("fade=257", "`257` is not a whole number from 0 to 256"),
             ("new-note=stop", "unknown new note action `stop`"),
             ("cutoff=128", "`128` is not a whole number from 0 to 127"),
