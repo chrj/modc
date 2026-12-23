@@ -9,6 +9,5 @@ repository = "https://github.com/chrj/modc"
 readme = "README.md"
 keywords = ["tracker", "music", "module", "impulse-tracker", "chiptune"]
 categories = ["multimedia::audio", "compilers", "command-line-utilities"]
-publish = false
 
 [dependencies]
