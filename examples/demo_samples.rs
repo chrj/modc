@@ -48,27 +48,10 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Makes the samples for `examples/bigbeat.modc`.
+/// Makes the bass, the chord, the lead and the riser for `examples/bigbeat.modc`.
 fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
     let hiss = |t: f64| noise[(t * f64::from(RATE)) as usize % noise.len()];
 
-    let kick = render(0.32, |t| {
-        let body = (TAU * (48.0 * t + 5.0 * (1.0 - (-t * 38.0).exp()))).sin();
-        let click = hiss(t) * (-t * 400.0).exp();
-        drive(2.5 * body * (-t * 9.0).exp() + 0.6 * click)
-    });
-    let snare = render(0.3, |t| {
-        let body = (TAU * 185.0 * t).sin() + 0.6 * (TAU * 330.0 * t).sin();
-        drive(1.6 * hiss(t) * (-t * 14.0).exp() + 1.4 * body * (-t * 26.0).exp())
-    });
-    let tom = render(0.4, |t| {
-        let body = (TAU * (130.0 * t + 1.5 * (1.0 - (-t * 25.0).exp()))).sin();
-        drive(1.8 * body * (-t * 9.0).exp())
-    });
-    let metal = |seconds: f64, decay: f64| {
-        let sound = render(seconds, |t| hiss(t) * (-t * decay).exp());
-        high_pass(&sound, 6500.0)
-    };
     // A low E that opens and closes the filter on each note.
     let acid = saw(0.45, 82.41);
     let acid: Vec<f64> = low_pass(&acid, 6.0, |t| 180.0 + 2600.0 * (-t * 11.0).exp())
@@ -108,12 +91,6 @@ fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         .collect();
 
     for (name, frames) in [
-        ("bb-kick", kick),
-        ("bb-snare", snare),
-        ("bb-tom", tom),
-        ("bb-hat", metal(0.07, 55.0)),
-        ("bb-open", metal(0.3, 11.0)),
-        ("bb-crash", metal(2.0, 2.2)),
         ("bb-acid", acid),
         ("bb-stab", stab),
         ("bb-solo", solo),
@@ -166,14 +143,6 @@ fn low_pass(input: &[f64], resonance: f64, cutoff: impl Fn(f64) -> f64) -> Vec<f
             low = g * middle + out;
             out
         })
-        .collect()
-}
-
-fn high_pass(input: &[f64], cutoff: f64) -> Vec<f64> {
-    low_pass(input, 0.7, |_| cutoff)
-        .iter()
-        .zip(input)
-        .map(|(low, value)| 0.7 * (value - low))
         .collect()
 }
 
