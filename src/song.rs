@@ -61,6 +61,7 @@ impl fmt::Display for Note {
 pub struct Level(u8);
 
 impl Level {
+    pub const MIN: Level = Level(0);
     pub const MAX: Level = Level(64);
 
     pub fn new(value: u8) -> Option<Level> {
@@ -219,6 +220,10 @@ pub struct Instrument {
     /// The speed of the fade-out. 0 is no fade-out.
     pub fade: u16,
     pub new_note: NewNote,
+    /// The largest random change of the volume of a note, in percent.
+    pub volume_swing: u8,
+    /// The largest random change of the pan of a note, from 0 to 64.
+    pub pan_swing: Level,
     pub cutoff: Option<u8>,
     pub resonance: Option<u8>,
 }

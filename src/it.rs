@@ -270,6 +270,8 @@ fn instrument(song: &Song, sound: Source) -> Vec<u8> {
             tone: None,
             fade: 0,
             new_note: NewNote::Cut,
+            volume_swing: 0,
+            pan_swing: Level::MIN,
             cutoff: None,
             resonance: None,
         }),
@@ -291,7 +293,14 @@ fn instrument_header(instrument: &Instrument) -> Vec<u8> {
     // The pan does not change with the pitch, and the sample sets the pan.
     // The file contains 0 to 128 for the volumes 0 to 64.
     let volume = instrument.volume.value() * 2;
-    out.extend([0, 60, volume, PAN_CENTER | INSTRUMENT_PAN_OFF, 0, 0]);
+    out.extend([
+        0,
+        60,
+        volume,
+        PAN_CENTER | INSTRUMENT_PAN_OFF,
+        instrument.volume_swing,
+        instrument.pan_swing.value(),
+    ]);
     out.extend(TRACKER_VERSION.to_le_bytes());
     // The number of samples and a reserved byte.
     out.extend([instrument.zones.len() as u8, 0]);
@@ -524,7 +533,7 @@ mod tests {
             "sample unused \"u\"\n",
             "sample a \"a\"\n",
             "instrument pad a volume=20 volume-envelope=0:0,300:64:sustain,310:0 pan-envelope=0:-32:loop,9:32:loop ",
-            "filter-envelope=0:64,5:0 fade=256 new-note=fade cutoff=90 resonance=40\n",
+            "filter-envelope=0:64,5:0 fade=256 new-note=fade volume-swing=15 pan-swing=8 cutoff=90 resonance=40\n",
             "pattern p rows=32 {\n",
             "a: x .*31\n",
             "pad: x == .*30\n",
@@ -540,7 +549,7 @@ mod tests {
 
         let pad = &bytes[u32_at(&bytes, 194)..][..554];
         assert_eq!(&pad[..8], b"IMPIpad\0");
-        assert_eq!(&pad[17..26], [3, 0, 0, 0, 1, 0, 60, 40, 160]);
+        assert_eq!(&pad[17..28], [3, 0, 0, 0, 1, 0, 60, 40, 160, 15, 8]);
         assert_eq!(pad[30], 1);
         assert_eq!(&pad[58..60], [218, 168]);
         assert_eq!(&pad[64..68], [0, 2, 1, 2]);
@@ -555,7 +564,7 @@ mod tests {
         let plain = &bytes[u32_at(&bytes, 198)..][..554];
         assert_eq!(&plain[..6], b"IMPIa\0");
         assert_eq!(&plain[17..22], [0; 5]);
-        assert_eq!(plain[24], 128);
+        assert_eq!(&plain[24..28], [128, 160, 0, 0]);
         assert_eq!(&plain[58..60], [0, 0]);
         assert_eq!(&plain[64..66], [0, 2]);
         assert_eq!(plain[304..554], [0; 250]);

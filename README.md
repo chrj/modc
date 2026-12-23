@@ -124,6 +124,8 @@ In such an instrument, the cells `x` and `o` are errors, because there is no sin
 | `resonance` | 0 | 0 to 127. A high value makes the frequencies near the cutoff louder. |
 | `fade` | 256 | 0 to 256. The fade-out has a length of 1024 / `fade` ticks. 0 is no fade-out. |
 | `new-note` | `cut` | What a new note does to the previous note of the track: `cut`, `continue`, `release` or `fade`. |
+| `volume-swing` | 0 | 0 to 100. The player changes the volume of each note by a random quantity, in percent. |
+| `pan-swing` | 0 | 0 to 64. The player moves the pan of each note by a random quantity. |
 
 An instrument can have a pitch envelope or a filter envelope, but not both.
 

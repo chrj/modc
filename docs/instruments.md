@@ -130,6 +130,22 @@ With the last three values, one track can play more than one note at the same ti
 
 CAUTION: With `continue`, use a volume envelope without `:sustain` and `:loop`. A new note does not release the previous note, so a sustain or a loop holds that note until the end of the song. The same occurs if there is no volume envelope and the sample has a loop. With `fade=0`, the envelope must also end at 0. To stop notes that continue, use the effect `S70`.
 
+## Random changes
+
+A drum part sounds mechanical if all hits are the same. With `volume-swing` and `pan-swing`, the player changes each new note by a random quantity:
+
+```text
+sample closed "hat.wav"
+instrument hat closed volume=50 volume-swing=20 pan-swing=6
+```
+
+- `volume-swing` is the largest change, in percent of the `volume` option. With `volume=50 volume-swing=20`, the volume is between 40 and 60.
+- `pan-swing` is the largest movement to the left or to the right. The unit is the same as for the `pan` option of a sample.
+
+The volume of an instrument cannot be more than 64. With `volume=64`, the player can only make notes quieter, and approximately half of the notes do not change. For changes in the two directions, use a lower `volume`.
+
+The player selects the random values, so each playback of the song is different. This is also true if you convert the module to an audio file.
+
 ## The filter
 
 The filter removes the frequencies above the cutoff:
