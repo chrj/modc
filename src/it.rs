@@ -6,7 +6,8 @@
 use std::fmt;
 
 use crate::song::{
-    Cell, Envelope, Event, Instrument, Loop, NewNote, Pattern, Sample, Song, Source, Span, Tone,
+    Cell, Envelope, Event, Instrument, Level, Loop, NewNote, Pattern, Sample, Song, Source, Span,
+    Tone,
 };
 use crate::wav::Audio;
 
@@ -263,8 +264,9 @@ fn instrument(song: &Song, sound: Source) -> Vec<u8> {
         Source::Sample(index) => instrument_header(&Instrument {
             name: song.samples[index].name.clone(),
             sample: index,
-            volume: None,
-            pan: None,
+            volume: Level::MAX,
+            volume_envelope: None,
+            pan_envelope: None,
             tone: None,
             fade: 0,
             new_note: NewNote::Cut,
@@ -287,7 +289,9 @@ fn instrument_header(instrument: &Instrument) -> Vec<u8> {
     out.extend([0, 0]);
     out.extend(instrument.fade.to_le_bytes());
     // The pan does not change with the pitch, and the sample sets the pan.
-    out.extend([0, 60, GLOBAL_VOLUME, PAN_CENTER | INSTRUMENT_PAN_OFF, 0, 0]);
+    // The file contains 0 to 128 for the volumes 0 to 64.
+    let volume = instrument.volume.value() * 2;
+    out.extend([0, 60, volume, PAN_CENTER | INSTRUMENT_PAN_OFF, 0, 0]);
     out.extend(TRACKER_VERSION.to_le_bytes());
     // The number of samples and a reserved byte.
     out.extend([1, 0]);
@@ -299,8 +303,8 @@ fn instrument_header(instrument: &Instrument) -> Vec<u8> {
     // Each note plays the same sample at the pitch of the note.
     out.extend((0..120).flat_map(|note| [note, instrument.sample as u8 + 1]));
 
-    out.extend(envelope(instrument.volume.as_ref(), 0, 0));
-    out.extend(envelope(instrument.pan.as_ref(), 0, 0));
+    out.extend(envelope(instrument.volume_envelope.as_ref(), 0, 0));
+    out.extend(envelope(instrument.pan_envelope.as_ref(), 0, 0));
     out.extend(match &instrument.tone {
         None => envelope(None, 0, 0),
         Some(Tone::Pitch(pitch)) => envelope(Some(pitch), 0, 0),
@@ -513,7 +517,7 @@ mod tests {
             "song \"T\"\n",
             "sample unused \"u\"\n",
             "sample a \"a\"\n",
-            "instrument pad a volume-envelope=0:0,300:64:sustain,310:0 pan-envelope=0:-32:loop,9:32:loop ",
+            "instrument pad a volume=20 volume-envelope=0:0,300:64:sustain,310:0 pan-envelope=0:-32:loop,9:32:loop ",
             "filter-envelope=0:64,5:0 fade=256 new-note=fade cutoff=90 resonance=40\n",
             "pattern p rows=32 {\n",
             "a: x .*31\n",
@@ -530,7 +534,7 @@ mod tests {
 
         let pad = &bytes[u32_at(&bytes, 194)..][..554];
         assert_eq!(&pad[..8], b"IMPIpad\0");
-        assert_eq!(&pad[17..26], [3, 0, 0, 0, 1, 0, 60, 128, 160]);
+        assert_eq!(&pad[17..26], [3, 0, 0, 0, 1, 0, 60, 40, 160]);
         assert_eq!(pad[30], 1);
         assert_eq!(&pad[58..60], [218, 168]);
         assert_eq!(&pad[64..68], [0, 2, 1, 2]);
@@ -545,6 +549,7 @@ mod tests {
         let plain = &bytes[u32_at(&bytes, 198)..][..554];
         assert_eq!(&plain[..6], b"IMPIa\0");
         assert_eq!(&plain[17..22], [0; 5]);
+        assert_eq!(plain[24], 128);
         assert_eq!(&plain[58..60], [0, 0]);
         assert_eq!(&plain[64..66], [0, 2]);
         assert_eq!(plain[304..554], [0; 250]);

@@ -175,8 +175,10 @@ pub struct Instrument {
     pub name: String,
     /// An index into `Song::samples`.
     pub sample: usize,
-    pub volume: Option<Envelope>,
-    pub pan: Option<Envelope>,
+    /// Multiplies the volume of each note.
+    pub volume: Level,
+    pub volume_envelope: Option<Envelope>,
+    pub pan_envelope: Option<Envelope>,
     pub tone: Option<Tone>,
     /// The speed of the fade-out. 0 is no fade-out.
     pub fade: u16,
