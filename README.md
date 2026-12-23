@@ -118,14 +118,9 @@ The options `volume`, `pan`, `root` and `loop` of the sample apply to the instru
 
 An instrument can have a pitch envelope or a filter envelope, but not both.
 
-An envelope has 2 to 25 points with commas between them. A point is `tick:value`, and the first point is at tick 0. A point can also have marks:
+An envelope has 2 to 25 points with commas between them. A point is `tick:value`, and the first point is at tick 0. The mark `:sustain` holds the envelope at a point until the cell `==` releases the note. The mark `:loop` on two points repeats the part between them.
 
-- `:sustain` on one point holds the envelope there until the release. On two points, it repeats the part between them until the release.
-- `:loop` on two points repeats the part between them.
-
-The cell `==` releases the note. The envelopes then continue after the sustain. The fade-out starts immediately if there is no volume envelope, or if this envelope has a loop. If not, it starts at the end of the volume envelope.
-
-With `new-note=continue`, or with `fade=0`, a note with a loop can continue until the end of the song. To stop such a note, use a volume envelope that ends at 0.
+For the release, overlapping notes, the filter and recipes for sounds, refer to [Instruments](docs/instruments.md).
 
 ### Channels
 
