@@ -6,8 +6,8 @@
 use std::fmt;
 
 use crate::song::{
-    Cell, Envelope, Event, Instrument, Level, Loop, NewNote, Pattern, Sample, Song, Source, Span,
-    Tone,
+    Cell, Envelope, Event, Instrument, Level, Loop, NewNote, Note, Pattern, Sample, Song, Source,
+    Span, Tone, Zone,
 };
 use crate::wav::Audio;
 
@@ -263,7 +263,7 @@ fn instrument(song: &Song, sound: Source) -> Vec<u8> {
         // An instrument that sounds the same as its sample.
         Source::Sample(index) => instrument_header(&Instrument {
             name: song.samples[index].name.clone(),
-            sample: index,
+            zones: vec![Zone::full(index)],
             volume: Level::MAX,
             volume_envelope: None,
             pan_envelope: None,
@@ -294,14 +294,20 @@ fn instrument_header(instrument: &Instrument) -> Vec<u8> {
     out.extend([0, 60, volume, PAN_CENTER | INSTRUMENT_PAN_OFF, 0, 0]);
     out.extend(TRACKER_VERSION.to_le_bytes());
     // The number of samples and a reserved byte.
-    out.extend([1, 0]);
+    out.extend([instrument.zones.len() as u8, 0]);
     out.extend(text::<26>(&instrument.name));
     for filter in [instrument.cutoff, instrument.resonance] {
         out.push(filter.map_or(0, |value| value | FILTER_ON));
     }
     out.extend([0, MIDI_OFF, MIDI_OFF, MIDI_OFF]);
-    // Each note plays the same sample at the pitch of the note.
-    out.extend((0..120).flat_map(|note| [note, instrument.sample as u8 + 1]));
+    // Each note plays the sample of its zone at the pitch of the note. Sample 0 is silence.
+    out.extend((Note::MIN.number()..=Note::MAX.number()).flat_map(|note| {
+        let zone = instrument
+            .zones
+            .iter()
+            .find(|zone| (zone.low.number()..=zone.high.number()).contains(&note));
+        [note, zone.map_or(0, |zone| zone.sample as u8 + 1)]
+    }));
 
     out.extend(envelope(instrument.volume_envelope.as_ref(), 0, 0));
     out.extend(envelope(instrument.pan_envelope.as_ref(), 0, 0));
@@ -561,6 +567,20 @@ mod tests {
             &pattern[8..21],
             [129, 3, 60, 2, 130, 3, 60, 1, 0, 130, 1, 255, 0]
         );
+    }
+
+    #[test]
+    fn writes_the_sample_of_each_note() {
+        let song = parse(concat!(
+            "song \"T\"\nsample a \"a\"\nsample b \"b\"\n",
+            "instrument i b:C#0..D-0 a:E-0..\n",
+            "pattern p {\n}\norder p\n",
+        ))
+        .unwrap();
+        let bytes = instrument(&song, Source::Instrument(0));
+        assert_eq!(bytes[30], 2);
+        assert_eq!(&bytes[64..74], [0, 0, 1, 2, 2, 2, 3, 0, 4, 1]);
+        assert_eq!(&bytes[302..304], [119, 1]);
     }
 
     #[test]

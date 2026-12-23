@@ -19,6 +19,24 @@ The volume increases for 24 ticks and stays at 64 until the release. The `E-5` r
 
 A long note needs a sample with a loop. If the sample has no loop, the note stops at the end of the sample.
 
+## More than one sample
+
+A sample does not sound natural if it plays far from its recorded pitch. An instrument can use a different sample for each range of notes. This is the bass guitar of `examples/bigbeat.modc`, with one sample for each string:
+
+```text
+instrument bass estring:..G#2 astring:A-2..C#3 dstring:D-3..A-3 gstring:A#3..
+```
+
+- `A-2..C#3` contains the two notes and all notes between them.
+- `..G#2` starts at the lowest note, and `A#3..` ends at the highest note.
+- The ranges cannot have a note in common.
+- If a track uses a note that is not in a range, modc shows an error.
+- The cells `x` and `o` are errors, because each sample has its own root note.
+
+The options `volume`, `pan`, `root` and `loop` of each sample apply to the notes in its range. The envelopes and the filter of the instrument apply to all notes.
+
+All samples play on one track, so a new note also stops a note of a different sample. A slide with `G` changes immediately to the sample of the new note. A slide with `E` or `F` keeps the sample.
+
 ## Envelopes
 
 An envelope changes a value during the note. It is a list of points, and a point is `tick:value`. Between two points, the value changes in a straight line.

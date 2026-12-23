@@ -6,7 +6,7 @@ use std::str::FromStr;
 
 use crate::song::{
     Cell, Effect, Envelope, Event, Instrument, Level, Loop, NewNote, Note, Pattern, Point, Sample,
-    Song, Source, Span, Tone, Track, MAX_ROWS, MIN_ROWS,
+    Song, Source, Span, Tone, Track, Zone, MAX_ROWS, MIN_ROWS,
 };
 
 const DEFAULT_ROWS: usize = 64;
@@ -15,6 +15,7 @@ const DEFAULT_SPEED: u8 = 6;
 const MAX_ORDER: usize = 255;
 /// The fastest fade-out. A released note is silent after 4 ticks.
 const DEFAULT_FADE: u16 = 256;
+const INSTRUMENT_USAGE: &str = "write `instrument name sample`, with the name of a sample";
 const MAX_POINTS: usize = 25;
 const MAX_TICK: u16 = 9999;
 
@@ -225,23 +226,37 @@ impl Parser {
     }
 
     fn instrument(&mut self, keyword: Word, rest: &[Word]) -> Result<(), Error> {
-        let [name, sample, options @ ..] = rest else {
-            return Err(keyword.error("write `instrument name sample`, with the name of a sample"));
-        };
-        self.check_new_sound(*name)?;
-        let index = self
-            .samples
+        // The first option ends the list of samples.
+        let samples = rest
             .iter()
-            .position(|known| known.name == sample.text)
-            .ok_or_else(|| {
-                sample.error(format!(
-                    "unknown sample `{}`. Declare it before the instrument",
-                    sample.text
-                ))
-            })?;
+            .position(|word| word.text.contains('='))
+            .unwrap_or(rest.len());
+        let (sounds, options) = rest.split_at(samples);
+        let [name, samples @ ..] = sounds else {
+            return Err(keyword.error(INSTRUMENT_USAGE));
+        };
+        if samples.is_empty() {
+            return Err(keyword.error(INSTRUMENT_USAGE));
+        }
+        self.check_new_sound(*name)?;
+        let mut zones: Vec<Zone> = Vec::new();
+        for word in samples {
+            let zone = self.zone(*word, samples.len() == 1)?;
+            if let Some(other) = zones
+                .iter()
+                .find(|other| zone.low <= other.high && other.low <= zone.high)
+            {
+                return Err(word.error(format!(
+                    "the note `{}` is already in the range of the sample `{}`",
+                    zone.low.max(other.low),
+                    self.samples[other.sample].name
+                )));
+            }
+            zones.push(zone);
+        }
         let mut instrument = Instrument {
             name: name.text.to_string(),
-            sample: index,
+            zones,
             volume: Level::MAX,
             volume_envelope: None,
             pan_envelope: None,
@@ -284,6 +299,53 @@ impl Parser {
         }
         self.instruments.push(instrument);
         Ok(())
+    }
+
+    /// Parses `sample` or `sample:low..high`. Only a sample that is alone can have no range.
+    fn zone(&self, word: Word, alone: bool) -> Result<Zone, Error> {
+        let (name, range) = match word.text.split_once(':') {
+            Some((name, range)) => (name, Some(range)),
+            None => (word.text, None),
+        };
+        let sample = self
+            .samples
+            .iter()
+            .position(|sample| sample.name == name)
+            .ok_or_else(|| {
+                word.error(format!(
+                    "unknown sample `{name}`. Declare it before the instrument"
+                ))
+            })?;
+        let Some(range) = range else {
+            if alone {
+                return Ok(Zone::full(sample));
+            }
+            return Err(word.error(format!(
+                "the instrument has more than one sample. Give a range of notes: `{name}:C-3..B-3`"
+            )));
+        };
+        let (low, high) = range.split_once("..").ok_or_else(|| {
+            word.error(format!(
+                "`{range}` is not a range of notes. Write `C-3..B-3`, `..B-3` or `C-3..`"
+            ))
+        })?;
+        let zone = Zone {
+            sample,
+            low: if low.is_empty() {
+                Note::MIN
+            } else {
+                word.note(low)?
+            },
+            high: if high.is_empty() {
+                Note::MAX
+            } else {
+                word.note(high)?
+            },
+        };
+        if zone.low > zone.high {
+            return Err(word.error("the range must start at its lowest note"));
+        }
+        Ok(zone)
     }
 
     fn pattern(&mut self, keyword: Word, rest: &[Word]) -> Result<(), Error> {
@@ -357,13 +419,18 @@ impl Parser {
                 "start the track with the name of a sample or an instrument: `kick: x...`",
             ));
         };
-        let sample = match track.source {
-            Source::Sample(index) => index,
-            Source::Instrument(index) => self.instruments[index].sample,
+        let sound = match track.source {
+            Source::Sample(index) => Sound::Sample(&self.samples[index]),
+            Source::Instrument(index) => {
+                let instrument = &self.instruments[index];
+                match instrument.zones[..] {
+                    [zone] => Sound::Instrument(instrument, Some(&self.samples[zone.sample])),
+                    _ => Sound::Instrument(instrument, None),
+                }
+            }
         };
-        let sample = &self.samples[sample];
         for word in continued.iter().chain(rest) {
-            track.add(*word, sample)?;
+            track.add(*word, sound)?;
         }
         self.open = Some(open);
         Ok(())
@@ -474,7 +541,7 @@ impl OpenPattern {
 }
 
 impl OpenTrack {
-    fn add(&mut self, word: Word, sample: &Sample) -> Result<(), Error> {
+    fn add(&mut self, word: Word, sound: Sound) -> Result<(), Error> {
         if word.text == "|" {
             return Ok(());
         }
@@ -491,12 +558,9 @@ impl OpenTrack {
             start
         } else {
             let start = self.cells.len();
-            let cells = parse_cells(word, text, sample)?;
-            let releases = cells.iter().any(|cell| cell.event == Some(Event::Release));
-            if releases && matches!(self.source, Source::Sample(_)) {
-                return Err(word.error(
-                    "`==` releases a note of an instrument, but this track uses a sample. Use `^^` to cut the note, or declare an `instrument`",
-                ));
+            let cells = parse_cells(word, text, sound)?;
+            for event in cells.iter().filter_map(|cell| cell.event) {
+                check_event(word, event, sound)?;
             }
             self.cells.extend(cells);
             start
@@ -515,8 +579,43 @@ impl OpenTrack {
     }
 }
 
+/// The sound that plays the cells of a track.
+#[derive(Clone, Copy)]
+enum Sound<'a> {
+    Sample(&'a Sample),
+    /// The sample is `None` if the instrument has more than one.
+    Instrument(&'a Instrument, Option<&'a Sample>),
+}
+
+fn check_event(word: Word, event: Event, sound: Sound) -> Result<(), Error> {
+    match (event, sound) {
+        (Event::Release, Sound::Sample(_)) => Err(word.error(
+            "`==` releases a note of an instrument, but this track uses a sample. Use `^^` to cut the note, or declare an `instrument`",
+        )),
+        (Event::Play(note), Sound::Instrument(instrument, _))
+            if !instrument.zones.iter().any(|zone| zone.contains(note)) =>
+        {
+            Err(word.error(format!(
+                "the instrument `{}` has no sample for the note `{note}`. Use a different note, or make the range of a sample larger",
+                instrument.name
+            )))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Parses one word of a track. A word such as `x..o` has one cell for each character.
-fn parse_cells(word: Word, text: &str, sample: &Sample) -> Result<Vec<Cell>, Error> {
+fn parse_cells(word: Word, text: &str, sound: Sound) -> Result<Vec<Cell>, Error> {
+    let sample = match sound {
+        Sound::Sample(sample) => Some(sample),
+        Sound::Instrument(_, sample) => sample,
+    };
+    let event = text.split([':', '/']).next().unwrap_or_default();
+    if sample.is_none() && event.contains(['x', 'o']) && event.chars().all(|c| "xo.".contains(c)) {
+        return Err(word.error(
+            "`x` and `o` play the root note of a sample, but this instrument has more than one sample. Write a note: `C-3`",
+        ));
+    }
     let steps: Option<Vec<Cell>> = text.chars().map(|step| parse_step(step, sample)).collect();
     match steps {
         Some(cells) if !cells.is_empty() => Ok(cells),
@@ -524,24 +623,25 @@ fn parse_cells(word: Word, text: &str, sample: &Sample) -> Result<Vec<Cell>, Err
     }
 }
 
-fn parse_step(step: char, sample: &Sample) -> Option<Cell> {
-    let hit = Cell {
-        event: Some(Event::Play(sample.root)),
-        ..Cell::default()
-    };
+/// `sample` gives the root note and the volume of a hit.
+fn parse_step(step: char, sample: Option<&Sample>) -> Option<Cell> {
     match step {
         '.' => Some(Cell::default()),
-        'x' => Some(hit),
+        'x' => Some(Cell {
+            event: Some(Event::Play(sample?.root)),
+            ..Cell::default()
+        }),
         'o' => Some(Cell {
-            volume: Some(sample.volume.half()),
-            ..hit
+            event: Some(Event::Play(sample?.root)),
+            volume: Some(sample?.volume.half()),
+            effect: None,
         }),
         _ => None,
     }
 }
 
 /// Parses `event:volume/effect`. Each part is optional, but one part must be there.
-fn parse_cell(word: Word, text: &str, sample: &Sample) -> Result<Cell, Error> {
+fn parse_cell(word: Word, text: &str, sample: Option<&Sample>) -> Result<Cell, Error> {
     if let Some(effect) = Effect::parse(text) {
         return Ok(Cell {
             effect: Some(effect),
@@ -886,7 +986,7 @@ mod tests {
             instrument("volume=20 volume-envelope=0:0,6:64:sustain,90:0 pan-envelope=0:-32:loop,20:32:loop:sustain,40:0:sustain filter-envelope=0:64,9999:8 fade=32 new-note=release cutoff=90 resonance=40"),
             Ok(Instrument {
                 name: "i".to_string(),
-                sample: 0,
+                zones: vec![Zone::full(0)],
                 volume: Level::new(20).unwrap(),
                 volume_envelope: Some(Envelope {
                     points: vec![point(0, 0), point(6, 64), point(90, 0)],
@@ -964,6 +1064,62 @@ mod tests {
             ),
             "{error}"
         );
+    }
+
+    /// Parses an instrument with the samples `a` and `b`, and one track that uses it.
+    fn split(samples: &str, track: &str) -> Result<Song, String> {
+        parse(&format!(
+            "song \"T\"\nsample a \"a\"\nsample b \"b\" root=C-3\ninstrument i {samples} fade=9\npattern p rows=32 {{\ni: {track} | .*31\n}}\norder p"
+        ))
+        .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn parses_the_ranges_of_an_instrument() {
+        let zone = |sample, low, high| Zone {
+            sample,
+            low: Note::parse(low).unwrap(),
+            high: Note::parse(high).unwrap(),
+        };
+        let cases = [
+            ("a", vec![zone(0, "C-0", "B-9")]),
+            ("a:C-4..C-4", vec![zone(0, "C-4", "C-4")]),
+            (
+                "b:..G#2 a:C-3..",
+                vec![zone(1, "C-0", "G#2"), zone(0, "C-3", "B-9")],
+            ),
+        ];
+        for (samples, expected) in cases {
+            let song = split(samples, ".").unwrap();
+            assert_eq!(song.instruments[0].zones, expected, "{samples}");
+            assert_eq!(song.instruments[0].fade, 9);
+        }
+        for cell in ["G#2", "C-3:9/H63", "^^", "==", ".", "A02", ":20"] {
+            assert!(split("b:..G#2 a:C-3..", cell).is_ok(), "{cell}");
+        }
+    }
+
+    #[test]
+    fn reports_range_errors() {
+        let ranges = "a:..B-3 b:D-4..";
+        let cases = [
+            ("a b", ".", "4:14: the instrument has more than one sample. Give a range of notes: `a:C-3..B-3`"),
+            ("a:C-3", ".", "4:14: `C-3` is not a range of notes"),
+            ("a:..H-3", ".", "4:14: `H-3` is not a note"),
+            ("a:D-3..C-3", ".", "4:14: the range must start at its lowest note"),
+            ("a:..C-4 b:A#3..", ".", "4:22: the note `A#3` is already in the range of the sample `a`"),
+            ("c:..C-4", ".", "4:14: unknown sample `c`"),
+            (ranges, "C-4", "6:4: the instrument `i` has no sample for the note `C-4`"),
+            (ranges, "C#4:9/H63", "6:4: the instrument `i` has no sample for the note `C#4`"),
+            ("b:C-5..", "x", "6:4: the instrument `i` has no sample for the note `C-3`"),
+            (ranges, "x", "6:4: `x` and `o` play the root note of a sample"),
+            (ranges, "o/Q03", "6:4: `x` and `o` play the root note of a sample"),
+            (ranges, ".x..", "6:4: `x` and `o` play the root note of a sample"),
+        ];
+        for (samples, track, expected) in cases {
+            let error = split(samples, track).unwrap_err();
+            assert!(error.starts_with(expected), "{samples} {track}: {error}");
+        }
     }
 
     #[test]
