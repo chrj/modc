@@ -21,7 +21,7 @@ ffplay examples/winter.it
 | Song | Shows |
 |---|---|
 | `examples/winter.modc` | Arpeggio chords and an echo |
-| `examples/bigbeat.modc` | Swing, a long drum solo with recorded drums, note slides, vibrato and volume slides |
+| `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums and bass, note slides, vibrato and volume slides |
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 

@@ -48,17 +48,10 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Makes the bass, the chord, the lead and the riser for `examples/bigbeat.modc`.
+/// Makes the chord, the lead and the riser for `examples/bigbeat.modc`.
 fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
     let hiss = |t: f64| noise[(t * f64::from(RATE)) as usize % noise.len()];
 
-    // A low E that opens and closes the filter on each note.
-    let acid = saw(0.45, 82.41);
-    let acid: Vec<f64> = low_pass(&acid, 6.0, |t| 180.0 + 2600.0 * (-t * 11.0).exp())
-        .into_iter()
-        .zip(fade(0.45, 0.05))
-        .map(|(v, level)| 0.85 * drive(1.6 * v) * level)
-        .collect();
     // An E minor seventh chord. The root is the E above middle C.
     let chord: Vec<f64> = [0.0, 3.0, 7.0, 10.0]
         .iter()
@@ -90,12 +83,7 @@ fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         .map(|(frame, v)| 0.35 * v * frame as f64 / seconds(3.75) as f64)
         .collect();
 
-    for (name, frames) in [
-        ("bb-acid", acid),
-        ("bb-stab", stab),
-        ("bb-solo", solo),
-        ("bb-riser", riser),
-    ] {
+    for (name, frames) in [("bb-stab", stab), ("bb-solo", solo), ("bb-riser", riser)] {
         std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
     }
     Ok(())

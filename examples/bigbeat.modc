@@ -16,7 +16,12 @@ sample low    "drums/tom-low.wav"   volume=52 pan=44
 sample crash  "drums/crash.wav"     volume=30 pan=26
 sample cowbell "drums/cowbell.wav"   volume=56
 
-sample acid  "samples/bb-acid.wav"  volume=32 root=E-3
+// A real bass guitar, with one sample for each string. Refer to bass/README.md.
+sample estring "bass/e-string.wav" volume=40 root=E-2
+sample astring "bass/a-string.wav" volume=40 root=A-2
+sample dstring "bass/d-string.wav" volume=34 root=D#3
+sample gstring "bass/g-string.wav" volume=34 root=C-4
+
 sample stab  "samples/bb-stab.wav"  volume=30 root=E-5 pan=22
 sample solo  "samples/bb-solo.wav"  volume=28 loop=16856..33712
 sample riser "samples/bb-riser.wav" volume=40
@@ -31,10 +36,18 @@ pattern intro {
   snare: .*32 .... x... .... x... | .... x... x..x x.x.
   snare2: .*48 .... .... .x.. .x.x
   ghost: .*32 .... ...x .x.. ...x | .... ...x .... ....
-  acid:  E-3:14 . E-3:14 E-4:14 . E-3:14 . G-3:14 | . E-3:14 . D-4:14 E-4:14 . B-3:14 D-4:14
-         E-3:18 . E-3:18 E-4:18 . E-3:18 . G-3:18 | . A-3:18 . A#3:18 B-3:18 . D-4:18 B-3:18
-         E-3:23 . E-3:23 E-4:23 . E-3:23 . G-3:23 | . E-3:23 . D-4:23 E-4:23 . B-3:23 D-4:23
-         E-3:28 . E-3:28 E-4:28 . E-3:28 . G-3:28 | . A-3:28 . A#3:28 B-3:28 . D-4:28 B-3:28
+  estring:  E-2:18 . E-2:18 ^^ . E-2:18 . G-2:18 | . E-2:18 . ^^ . . . .
+            E-2:22 . E-2:22 ^^ . E-2:22 . G-2:22 | . ^^ . . . . . .
+            E-2:29 . E-2:29 ^^ . E-2:29 . G-2:29 | . E-2:29 . ^^ . . . .
+            E-2:35 . E-2:35 ^^ . E-2:35 . G-2:35 | . ^^ . . . . . .
+  astring:  ^^ . . . . . . . | . . . . . . B-2:18 ^^
+            .*8 | . A-2:22 . A#2:22 B-2:22 . ^^ B-2:22
+            ^^ . . . . . . . | . . . . . . B-2:29 ^^
+            .*8 | . A-2:35 . A#2:35 B-2:35 . ^^ B-2:35
+  dstring:  ^^ . . E-3:15 . ^^ . . | . . . D-3:15 E-3:15 . ^^ D-3:15
+            ^^ . . E-3:19 . ^^ . . | . . . . . . D-3:19 ^^
+            . . . E-3:24 . ^^ . . | . . . D-3:24 E-3:24 . ^^ D-3:24
+            ^^ . . E-3:30 . ^^ . . | . . . . . . D-3:30 ^^
   riser: .*32 x .*31
 }
 
@@ -47,8 +60,14 @@ pattern groove {
   hat:   [x...]*16
   soft:  [..x. ..x. ..x. ....]*4
   open:  [^^ .*13 x .]*4
-  acid:  [E-3 . E-3 E-4 . E-3 . G-3 | . E-3 . D-4 E-4 . B-3 D-4
-          E-3 . E-3 E-4 . E-3 . G-3 | . A-3 . A#3 B-3 . D-4 B-3]*2
+  estring:  [E-2 . E-2 ^^ . E-2 . G-2 | . E-2 . ^^ . . . .
+             E-2 . E-2 ^^ . E-2 . G-2 | . ^^ . . . . . .]*2
+  astring:  [^^ . . . . . . . | . . . . . . B-2 ^^
+             .*8 | . A-2 . A#2 B-2 . ^^ B-2]*2
+  dstring:  ^^ . . E-3 . ^^ . . | . . . D-3 E-3 . ^^ D-3
+            ^^ . . E-3 . ^^ . . | . . . . . . D-3 ^^
+            . . . E-3 . ^^ . . | . . . D-3 E-3 . ^^ D-3
+            ^^ . . E-3 . ^^ . . | . . . . . . D-3 ^^
 }
 
 // The drum solo starts here. First, the kit is alone with a dry groove.
@@ -146,7 +165,9 @@ pattern build {
   low:    .*16 | .*16 |
           x... .... x... .... | x... x... x... ....
   crash:  x .*63
-  acid:   .*32 [E-3:10 . E-3:10 .]*2 [E-3:14 . E-3:14 .]*2 [E-3:20 . E-3:20 .]*2 E-3:26 . E-3:28 . ^^ . . .
+  estring:  .*32
+            E-2:12 . E-2:12 . E-2:12 . E-2:12 . | E-2:18 . E-2:18 . E-2:18 . E-2:18 .
+            E-2:25 . E-2:25 . E-2:25 . E-2:25 . | E-2:32 . E-2:35 . ^^ . . .
   riser:  .*28 x .*31 ^^ . . .
   cowbell: .*62 x .
 }
@@ -172,8 +193,14 @@ pattern release {
           .*16 | .... .... .... ...x
   crash:  x... .... x... .... | x... .... .... .... |
           x... .... x... .... | x... .... .... ....
-  acid:   [E-3:46 . E-3:46 E-4:46 . E-3:46 . G-3:46 | . E-3:46 . D-4:46 E-4:46 . B-3:46 D-4:46
-           E-3:46 . E-3:46 E-4:46 . E-3:46 . G-3:46 | . A-3:46 . A#3:46 B-3:46 . D-4:46 B-3:46]*2
+  estring:  [E-2:58 . E-2:58 ^^ . E-2:58 . G-2:58 | . E-2:58 . ^^ . . . .
+             E-2:58 . E-2:58 ^^ . E-2:58 . G-2:58 | . ^^ . . . . . .]*2
+  astring:  [^^ . . . . . . . | . . . . . . B-2:58 ^^
+             .*8 | . A-2:58 . A#2:58 B-2:58 . ^^ B-2:58]*2
+  dstring:  ^^ . . E-3:49 . ^^ . . | . . . D-3:49 E-3:49 . ^^ D-3:49
+            ^^ . . E-3:49 . ^^ . . | . . . . . . D-3:49 ^^
+            . . . E-3:49 . ^^ . . | . . . D-3:49 E-3:49 . ^^ D-3:49
+            ^^ . . E-3:49 . ^^ . . | . . . . . . D-3:49 ^^
 }
 
 // Half-time: one snare in each bar, so the beat feels two times slower. A roll takes two
@@ -228,8 +255,14 @@ pattern solo1 {
   hat:   [x...]*16
   soft:  [..x. ..x. ..x. ....]*4
   open:  [^^ .*13 x .]*4
-  acid:  [E-3 . E-3 E-4 . E-3 . G-3 | . E-3 . D-4 E-4 . B-3 D-4
-          E-3 . E-3 E-4 . E-3 . G-3 | . A-3 . A#3 B-3 . D-4 B-3]*2
+  estring:  [E-2 . E-2 ^^ . E-2 . G-2 | . E-2 . ^^ . . . .
+             E-2 . E-2 ^^ . E-2 . G-2 | . ^^ . . . . . .]*2
+  astring:  [^^ . . . . . . . | . . . . . . B-2 ^^
+             .*8 | . A-2 . A#2 B-2 . ^^ B-2]*2
+  dstring:  ^^ . . E-3 . ^^ . . | . . . D-3 E-3 . ^^ D-3
+            ^^ . . E-3 . ^^ . . | . . . . . . D-3 ^^
+            . . . E-3 . ^^ . . | . . . D-3 E-3 . ^^ D-3
+            ^^ . . E-3 . ^^ . . | . . . . . . D-3 ^^
   solo:  E-5 . G-5 . A-5 . A#5 B-5 | . H84 H00 H00 D-6 . B-5 .
          A-5 . G-5 A-5 . G-5 E-5 . | D-5 . E-5 . H84 H00 H00 ^^
          G-5 . A-5 . B-5 . D-6 . | E-6 . D-6 E-6 . D-6 B-5 .
@@ -258,7 +291,13 @@ pattern duel {
           .... .... .... ..xx | .... .... .... .xxx
   crash:  [x..x ..x. .... ....]*4
   stab:   [E-5 . . E-5 . . G-5 . | ^^ .*7]*3 E-5 . . G-5 . . A-5 . | ^^ .*7
-  acid:   [E-3 . . E-3 . . G-3 . | ^^ .*7]*3 E-3 . . G-3 . . A-3 . | ^^ .*7
+  estring:  E-2 . . E-2 . . G-2 . | ^^ . . . . . . .
+            E-2 . . E-2 . . G-2 . | ^^ . . . . . . .
+            E-2 . . E-2 . . G-2 . | ^^ . . . . . . .
+            E-2 . . G-2 . . ^^ . | .*8
+  astring:  ^^ . . . . . . . | .*8
+            .*32
+            . . . . . . A-2 . | ^^ . . . . . . .
 }
 
 pattern solo2 {
@@ -270,8 +309,21 @@ pattern solo2 {
   hat:   [x...]*16
   soft:  [...x]*16
   open:  [^^ . x .]*16
-  acid:  [E-3 . E-4 E-3 . E-3 E-4 .]*2 [C-3 . C-4 C-3 . C-3 C-4 .]*2
-         [G-3 . G-4 G-3 . G-3 G-4 .]*2 [D-3 . D-4 D-3 . D-3 D-4 .]*2
+  estring:  E-2 . ^^ E-2 . E-2 ^^ . | E-2 . ^^ E-2 . E-2 ^^ .
+            .*16
+            G-2 . ^^ G-2 . G-2 ^^ . | G-2 . ^^ G-2 . G-2 ^^ .
+            .*16
+  astring:  ^^ . . . . . . . | .*8
+            C-3 . ^^ C-3 . C-3 ^^ . | C-3 . ^^ C-3 . C-3 ^^ .
+            .*32
+  dstring:  ^^ . E-3 ^^ . . E-3 . | ^^ . E-3 ^^ . . E-3 .
+            ^^ . . . . . . . | .*8
+            . . G-3 ^^ . . G-3 . | ^^ . G-3 ^^ . . G-3 .
+            D-3 . ^^ D-3 . D-3 ^^ . | D-3 . ^^ D-3 . D-3 ^^ .
+  gstring:  ^^ . . . . . . . | .*8
+            . . C-4 ^^ . . C-4 . | ^^ . C-4 ^^ . . C-4 .
+            ^^ . . . . . . . | .*8
+            . . D-4 ^^ . . D-4 . | ^^ . D-4 ^^ . . D-4 .
   stab:  .*3 E-5 . . E-5 . | .*8 | .*32 | .*3 B-4 . . B-4 . | .*8
   solo:  G-6 . A-6/G18 G00 G00 G00 . . | H86 H00 H00 H00 G-6 . E-6 .
          D-6 . E-6 . G-6 . E-6 . | D-6 . B-5 . A-5 . B-5 .
@@ -289,7 +341,8 @@ pattern end rows=32 {
   hat:   [A07 A05]*16
   crash: x .*31
   kick:  x .*31
-  acid:  E-3 .*31
+  estring:  E-2 . . . . . . . | .*8
+            .*16
   stab:  E-5 .*31
   cowbell: .*24 x .*7
 }
