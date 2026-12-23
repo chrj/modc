@@ -1,0 +1,103 @@
+song "One Wave" tempo=120 speed=6
+
+sample kick  "samples/kick.wav"
+sample snare "samples/snare.wav" volume=64
+sample hat   "samples/hat.wav"   volume=64 pan=40
+
+// All other sounds use this one sample. Only the instruments are different.
+sample wave "samples/bb-solo.wav" loop=16856..33712
+
+// Opens slowly. The old chord continues below the new chord until its release ends.
+instrument pad wave volume-envelope=0:0,48:11:sustain,150:0 filter-envelope=0:12,96:52:sustain,150:10 cutoff=100 new-note=release
+
+// Bright at the start and then dark. The notes sound together on one track.
+instrument pluck wave volume-envelope=0:20,8:11,72:0 filter-envelope=0:64,12:26,72:8 cutoff=112 resonance=50 new-note=continue
+
+// The filter closes on each note.
+instrument bass wave volume-envelope=0:27,24:21:sustain,32:0 filter-envelope=0:64,16:22 cutoff=74 resonance=56
+
+// No cutoff here: the `Z` effects in the pattern open and close the filter.
+instrument acid wave volume-envelope=0:28,12:20:sustain,18:0 resonance=100
+
+// Starts two semitones too low, then moves from left to right until it ends.
+instrument lead wave volume-envelope=0:18,10:15:sustain,60:0 pitch-envelope=0:-4,4:0 pan-envelope=0:0:loop,24:-24,72:24,96:0:loop cutoff=108 new-note=release
+
+// A drum from a pitch envelope that falls by 20 semitones.
+instrument tom wave volume-envelope=0:44,8:32,34:0 pitch-envelope=0:16,34:-24 cutoff=58
+
+pattern chords {
+  pad: F-4 .*15 | G-4 .*15 | F-4 .*15 | E-4 .*15
+  pad: A-4 .*15 | A#4 .*15 | A#4 .*15 | A-4 .*15
+  pad: D-5 .*15 | D-5 .*15 | D-5 .*15 | C#5 .*15
+}
+
+pattern plucks {
+  pad:   F-4 .*15 | G-4 .*15 | F-4 .*15 | E-4 .*15
+  pad:   A-4 .*15 | A#4 .*15 | A#4 .*15 | A-4 .*15
+  pad:   D-5 .*15 | D-5 .*15 | D-5 .*15 | C#5 .*15
+  pluck: D-5 . . A-5 . . D-6 . | . F-6 . . D-6 . A-5 .
+         D-5 . . A#5 . . D-6 . | . G-6 . . D-6 . A#5 .
+         D-5 . . A#5 . . D-6 . | . F-6 . . D-6 . A#5 .
+         C#5 . . A-5 . . C#6 . | . E-6 . . G-6 . E-6 .
+  tom:   .*56 | G-5 . . D-5 . . A-4 .
+}
+
+pattern groove {
+  kick:  [x... ...x ..x. ....]*3 | x... ...x ..x. ....
+  snare: [.... x... .... x...]*3 | .... x... .... x..o
+  hat:   [..x. ..x. ..x. .ox.]*4
+  bass:  D-3 . . D-3 == . D-3 . | . D-3 . . F-3 . D-3 ==
+         G-2 . . G-2 == . G-3 . | . G-2 . . A#2 . G-2 ==
+         A#2 . . A#2 == . A#3 . | . A#2 . . D-3 . A#2 ==
+         A-2 . . A-2 == . A-3 . | . A-2 . . C#3 . E-3 ==
+  pad:   F-4 .*15 | G-4 .*15 | F-4 .*15 | E-4 .*15
+  pad:   A-4 .*15 | A#4 .*15 | A#4 .*15 | A-4 .*15
+  pad:   D-5 .*15 | D-5 .*15 | D-5 .*15 | C#5 .*15
+  pluck: D-5 . . A-5 . . D-6 . | . F-6 . . D-6 . A-5 .
+         D-5 . . A#5 . . D-6 . | . G-6 . . D-6 . A#5 .
+         D-5 . . A#5 . . D-6 . | . F-6 . . D-6 . A#5 .
+         C#5 . . A-5 . . C#6 . | . E-6 . . G-6 . E-6 .
+}
+
+// The same riff in each bar. Only the filter moves. The `==` cells release the last chord.
+pattern squelch {
+  kick:  [x... x... x... x...]*3 | x... x... x... ....
+  hat:   [..x. ..x. ..x. ..x.]*4
+  snare: .*56 | x.x. xxxx
+  acid:  D-3/Z14 . D-3/Z16 D-4/Z18 . D-3/Z1A F-3/Z1C . | D-3/Z1E . C-4/Z20 D-3/Z22 . A-3/Z24 G-3/Z26 F-3/Z28
+         D-3/Z2A . D-3/Z2C D-4/Z2E . D-3/Z30 F-3/Z32 . | D-3/Z34 . C-4/Z36 D-3/Z38 . A-3/Z3A G-3/Z3C F-3/Z3E
+         D-3/Z40 . D-3/Z43 D-4/Z46 . D-3/Z49 F-3/Z4C . | D-3/Z4F . C-4/Z52 D-3/Z55 . A-3/Z58 G-3/Z5B F-3/Z5E
+         D-3/Z60 . D-3/Z63 D-4/Z66 . D-3/Z69 F-3/Z6C . | D-3/Z60 . C-4/Z50 D-3/Z40 . A-3/Z30 == .
+  tom:   .*24 | G-5 . . D-5 . . . . | .*32
+  pad:   == .*63
+  pad:   == .*63
+  pad:   == .*63
+}
+
+pattern song {
+  kick:  [x... ...x ..x. ....]*3 | x... ...x ..x. ....
+  snare: [.... x... .... x...]*3 | .... x... .... x.oo
+  hat:   [x.x. x.x. x.x. xox.]*4
+  bass:  D-3 . . D-3 == . D-3 . | . D-3 . . F-3 . D-3 ==
+         G-2 . . G-2 == . G-3 . | . G-2 . . A#2 . G-2 ==
+         A#2 . . A#2 == . A#3 . | . A#2 . . D-3 . A#2 ==
+         A-2 . . A-2 == . A-3 . | . A-2 . . C#3 . E-3 ==
+  pad:   F-4 .*15 | G-4 .*15 | F-4 .*15 | E-4 .*15
+  pad:   A-4 .*15 | A#4 .*15 | A#4 .*15 | A-4 .*15
+  pad:   D-5 .*15 | D-5 .*15 | D-5 .*15 | C#5 .*15
+  lead:  A-5 . . . . . D-6 . | . . E-6 . F-6 . . .
+         D-6 . . . . . A#5 . | . . . . G-5 . A-5 .
+         A#5 . . . . . F-6 . | . . E-6 . D-6 . . .
+         E-6 . . . H64 H00 C#6 . | . . A-5 . . == . .
+}
+
+pattern end {
+  kick:  x .*63
+  bass:  D-2 .*11 == .*51
+  pad:   F-4 .*23 == .*39
+  pad:   A-4 .*23 == .*39
+  pad:   D-5 .*23 == .*39
+  pluck: D-5 . . A-5 . . D-6 . | . F-6 . . A-6 . D-7 . | .*48
+}
+
+order chords plucks groove*2 squelch song*2 end
