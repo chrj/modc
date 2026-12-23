@@ -1,0 +1,27 @@
+[workspace]
+# Compare the public API against the released version and refuse a version number
+# that is too small for the change.
+semver_check = true
+# Before 1.0, Cargo updates from 0.x.y to 0.x.(y+1) without a question. A new
+# feature can change which songs compile, and the API check cannot see that.
+features_always_increment_minor = true
+changelog_update = true
+git_release_enable = true
+git_release_draft = false
+git_tag_enable = true
+
+[changelog]
+protect_breaking_commits = true
+
+commit_parsers = [
+    { message = "^feat", group = "Added" },
+    { message = "^fix", group = "Fixed" },
+    { message = "^perf", group = "Changed" },
+    { message = "^refactor", group = "Changed" },
+    { message = "^doc", group = "Documentation" },
+    { message = "^test", skip = true },
+    { message = "^ci", skip = true },
+    { message = "^chore", skip = true },
+    { message = "^build", skip = true },
+    { message = "^style", skip = true },
+]
