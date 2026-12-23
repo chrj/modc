@@ -176,6 +176,49 @@ pattern release {
            E-3:46 . E-3:46 E-4:46 . E-3:46 . G-3:46 | . A-3:46 . A#3:46 B-3:46 . D-4:46 B-3:46]*2
 }
 
+// Half-time: one snare in each bar, so the beat feels two times slower. A roll takes two
+// rows (12 ticks), so Q03 makes four equal hits and Q04 makes a triplet, also with swing.
+pattern halftime {
+  hat:      [A07 A05]*32
+  kick:     x... ..x. .... ..x. | x..x .... .... .x.. |
+            x... ..x. .... ..x. | x..x .... ..x. x...
+  snare:    .... .... x... .... | .... .... x... .... |
+            .... .... x... .... | .... .... x... ...x
+  ghost:    .... .x.. .... .x.. | .... .x.. .x.. .... |
+            .... .... .x.. .x.. | .x.. .x.. .... ....
+  hat:      . . x . x . x/Q04 Q00 x . x . x . x/Q03 Q00 | x . x/Q04 Q00 x . x . x . x/Q02 Q00 x . . . |
+            x . x . x/Q03 Q00 x . x . x/Q04 Q00 x . x . | x . x . x . . . x:20/Q04 Q00 x:24/Q04 Q00 x:28/Q03 Q00 x:34/Q02 Q00
+  soft:     .x.x .x.. .x.x .x.. | .x.. .x.x .x.. .x.. |
+            .x.x ...x .x.. .x.x | .x.x .x.. .... ....
+  open:     .*16 | .... .... .... ..x. |
+            ^^ ... .... .... .... | .... ..x. ^^ ... ....
+  cowbell:  x..x ..x. .... .... | .... .... ..x. x... |
+            x..x ..x. ..x. .... | x..x .... .... ....
+  crash:    x .*63
+}
+
+// Two cowbell notes answer each other between the hat rolls.
+pattern halftime2 {
+  hat:      [A07 A05]*32
+  kick:     x..x .... .... ..x. | ..x. ..x. .... .x.. |
+            x..x .... .... ..x. | x... ..x. .... ....
+  snare:    [.... .... x... ....]*4
+  ghost:    .x.. .x.. .... .... | .x.. .... .x.. .... |
+            .x.. .x.. .... .... | .x.. .x.. .... ....
+  hat:      x/Q04 Q00 x . x/Q04 Q00 x . x . x/Q03 Q00 x . x . | x . x/Q02 Q00 x . x . x . x . x/Q04 Q00 x/Q04 Q00 |
+            x/Q04 Q00 x . x/Q04 Q00 x . x . x/Q03 Q00 x . x . | x . x . x . x/Q03 Q00 x . . . . . . .
+  soft:     ...x ...x .x.. .x.x | .x.. .x.x .x.x .... |
+            ...x ...x .x.. .x.x | .x.x .x.. .... ....
+  open:     .*16 | .*16 |
+            .*16 | .... .... ..x. ^^ ...
+  cowbell:  x . . G-4 . . x . . . G-4 . x . . . | . . x . . . G-4 . . . x . . G-4 . . |
+            x . . G-4 . . x . . . G-4 . x . . . | x . x . G-4 . x . . . . . . . . .
+  mid:      .*16 | .*16 |
+            .*16 | .... .... .... xx..
+  low:      .*16 | .*16 |
+            .*16 | .... .... .... ..xx
+}
+
 pattern solo1 {
   hat:   [A07 A05]*32
   crash: x .*63
@@ -253,5 +296,5 @@ pattern end rows=32 {
 
 // The drum solo is the center of the song.
 order intro groove
-order pocket push tribal linear fills build release
+order pocket push tribal linear fills build release halftime halftime2
 order solo1 duel solo2 end
