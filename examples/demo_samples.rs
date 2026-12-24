@@ -48,7 +48,8 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Makes the chord, the lead and the riser for `examples/bigbeat.modc`.
+/// Makes the chord, the lead and the riser for `examples/bigbeat.modc`
+/// and `examples/citrus-alarm.modc`.
 ///
 /// `examples/instrument-demo.modc` also uses the lead.
 fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
