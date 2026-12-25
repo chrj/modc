@@ -31,7 +31,7 @@ sample riser "samples/bb-riser.wav" volume=40
 // The first `hat` track of each pattern makes the swing. It changes the speed on each
 // row, so the first row of each pair is longer.
 pattern intro {
-  hat:   [A07 A05]*32
+  hat:   [speed(7) speed(5)]*32
   hat:   [x...]*16
   soft:  [..x. ..x. ..x. ....]*4
   kick:  .*32 [x.x. .... ..x. ....]*2
@@ -46,7 +46,7 @@ pattern intro {
 }
 
 pattern groove {
-  hat:   [A07 A05]*32
+  hat:   [speed(7) speed(5)]*32
   crash: x .*63
   kick:  [x.x. .... ..x. .... | x.x. .... .xx. ....]*2
   snare: [.... x...]*8
@@ -60,7 +60,7 @@ pattern groove {
 
 // The drum solo starts here. First, the kit is alone with a dry groove.
 pattern pocket {
-  hat:    [A07 A05]*32
+  hat:    [speed(7) speed(5)]*32
   kick:   x.x. .... ..x. ...x | x.x. ...x .xx. .... |
           x.x. .... ..x. ...x | x.x. ..x. .x.. x.x.
   snare:  .... x... .... x... | .... x... .... x... |
@@ -77,7 +77,7 @@ pattern pocket {
 
 // Sixteenth notes on the hat, with accents on the ride cymbal in groups of three.
 pattern push {
-  hat:    [A07 A05]*32
+  hat:    [speed(7) speed(5)]*32
   kick:   x..x ..x. ...x ..x. | x..x ..x. .x.x .... |
           x..x ..x. ...x ..x. | x..x .x.. x..x .x..
   snare:  .... x... .... x... | .... x... .... x..x |
@@ -93,7 +93,7 @@ pattern push {
 
 // The toms play a round in groups of three, over a steady kick.
 pattern tribal {
-  hat:    [A07 A05]*32
+  hat:    [speed(7) speed(5)]*32
   kick:   x... x... x... x... | x... x... x... x... |
           x... x... x... x... | x... x... x.x. x.x.
   low:    x..x ..x. x..x ..x. | x..x ..x. x..x .... |
@@ -112,7 +112,7 @@ pattern tribal {
 
 // One hit at a time: kick, snare and hat move across the beat. Then the toms join.
 pattern linear {
-  hat:    [A07 A05]*32
+  hat:    [speed(7) speed(5)]*32
   kick:   x..x ..x. .x.. x..x | ..x. .x.. x..x ..x. |
           .x.. x..x ..x. .x.. | .... ..xx .... ..x.
   snare:  .x.. x..x ..x. .x.. | x..x ..x. .x.. x..x |
@@ -128,9 +128,9 @@ pattern linear {
   crash:  x .*63
 }
 
-// Fills around the kit. Q03 plays the hit again every three ticks, and O04 starts late in the sample.
+// Fills around the kit. Q03 plays the hit again every three ticks, and `offset(4)` starts late in the sample.
 pattern fills {
-  hat:   [A07 A05]*32
+  hat:   [speed(7) speed(5)]*32
   crash: x .*47 x .*15
   kick:  x.x. ..x. .x.. x... | x.x. ..x. .x.. x... | x..x ..x. x..x ..x. | x... x... x.x. ....
   snare: .... x... .... x... | .... x... ...x . . x/Q03 . | ..x. .... x... .x.x | x..x ..x. x/Q03 x/Q03 x/Q02 x/Q02 ....
@@ -139,13 +139,13 @@ pattern fills {
   high:  .*16 | .*12 x... | xx.x x... .... .... | .*12 xx..
   mid:   .*16 | .*12 ..x. | .... ..xx .xx. .... | .*12 ..x.
   low:   .*32 | .... .... .... xxxx | .*12 ...x
-  hat:   x.x. x.x. x.x. x.x. | x.x. x.x. x.x. x/O04 ... | [x.x.]*3 x... | .... [x...]*3
+  hat:   x.x. x.x. x.x. x.x. | x.x. x.x. x.x. x/offset(4) ... | [x.x.]*3 x... | .... [x...]*3
   soft:  [...x ...x ...x ....]*2 | .*32
 }
 
 // A snare roll that becomes faster and louder, and then one beat of silence. Almost.
 pattern build {
-  hat:    [A07 A05]*32
+  hat:    [speed(7) speed(5)]*32
   kick:   x... x... x... x... | x... x... x... x... |
           x.x. x.x. x.x. x.x. | xxxx xxxx xxxx ....
   snare:  x:14 . . . x:16 . . . x:18 . . . x:20 . x:20 . | x:22 . x:22 . x:24 . x:24 . x:26 . x:26 . x:28 . x:28 x:28 |
@@ -162,7 +162,7 @@ pattern build {
 
 // The full kit with the bass.
 pattern release {
-  hat:    [A07 A05]*32
+  hat:    [speed(7) speed(5)]*32
   kick:   x.x. ..x. x.x. .x.. | x.x. ..x. ..xx .... |
           x.x. ..x. x.x. .x.. | x.x. ..x. x... x...
   snare:  .... x... .... x..x | .... x... x... x... |
@@ -188,7 +188,7 @@ pattern release {
 // Half-time: one snare in each bar, so the beat feels two times slower. A roll takes two
 // rows (12 ticks), so Q03 makes four equal hits and Q04 makes a triplet, also with swing.
 pattern halftime {
-  hat:      [A07 A05]*32
+  hat:      [speed(7) speed(5)]*32
   kick:     x... ..x. .... ..x. | x..x .... .... .x.. |
             x... ..x. .... ..x. | x..x .... ..x. x...
   snare:    .... .... x... .... | .... .... x... .... |
@@ -208,7 +208,7 @@ pattern halftime {
 
 // Two cowbell notes answer each other between the hat rolls.
 pattern halftime2 {
-  hat:      [A07 A05]*32
+  hat:      [speed(7) speed(5)]*32
   kick:     x..x .... .... ..x. | ..x. ..x. .... .x.. |
             x..x .... .... ..x. | x... ..x. .... ....
   snare:    [.... .... x... ....]*4
@@ -229,7 +229,7 @@ pattern halftime2 {
 }
 
 pattern solo1 {
-  hat:   [A07 A05]*32
+  hat:   [speed(7) speed(5)]*32
   crash: x .*63
   kick:  [x.x. .... ..x. .... | x.x. .... .xx. ....]*2
   snare: [.... x...]*8
@@ -239,10 +239,10 @@ pattern solo1 {
   open:  [^^ .*13 x .]*4
   bass:  [E-2 . E-2 E-3 . E-2 . G-2 | . E-2 . D-3 E-3 . B-2 D-3
           E-2 . E-2 E-3 . E-2 . G-2 | . A-2 . A#2 B-2 . D-3 B-2]*2
-  solo:  E-5 . G-5 . A-5 . A#5 B-5 | . H84 H00 H00 D-6 . B-5 .
-         A-5 . G-5 A-5 . G-5 E-5 . | D-5 . E-5 . H84 H00 H00 ^^
+  solo:  E-5 . G-5 . A-5 . A#5 B-5 | . vibrato(8,4)*3 D-6 . B-5 .
+         A-5 . G-5 A-5 . G-5 E-5 . | D-5 . E-5 . vibrato(8,4)*3 ^^
          G-5 . A-5 . B-5 . D-6 . | E-6 . D-6 E-6 . D-6 B-5 .
-         A-5 A#5 A-5 G-5 E-5 . G-5 . | E-5 . H84 H00 H00 H00 H00 ^^
+         A-5 A#5 A-5 G-5 E-5 . G-5 . | E-5 . vibrato(8,4)*5 ^^
   // The echo of the solo.
   solo:  . . . E-5:13 . G-5:13 . A-5:13 | . A#5:13 B-5:13 . . . . D-6:13
          . B-5:13 . A-5:13 . G-5:13 A-5:13 . | G-5:13 E-5:13 . D-5:13 . E-5:13 . .
@@ -252,7 +252,7 @@ pattern solo1 {
 
 // The band plays three hits, and the drums answer.
 pattern duel {
-  hat:    [A07 A05]*32
+  hat:    [speed(7) speed(5)]*32
   kick:   x..x ..x. ...x ..x. | x..x ..x. .x.. x... |
           x..x ..x. ...x .x.. | x..x ..x. .... ....
   snare:  .... .... x.x. .x.x | .... .... x.x. .xxx |
@@ -274,7 +274,7 @@ pattern duel {
 }
 
 pattern solo2 {
-  hat:   [A07 A05]*32
+  hat:   [speed(7) speed(5)]*32
   crash: x .*63
   kick:  [x...]*16
   snare: [.... x...]*8
@@ -287,10 +287,10 @@ pattern solo2 {
          G-2 . G-3 G-2 . G-2 G-3 . | G-2 . G-3 G-2 . G-2 G-3 .
          D-3 . D-4 D-3 . D-3 D-4 . | D-3 . D-4 D-3 . D-3 D-4 .
   stab:  .*3 E-5 . . E-5 . | .*8 | .*32 | .*3 B-4 . . B-4 . | .*8
-  solo:  G-6 . A-6/G18 G00 G00 G00 . . | H86 H00 H00 H00 G-6 . E-6 .
+  solo:  G-6 . A-6/glide(24) glide(24)*3 . . | vibrato(8,6)*4 G-6 . E-6 .
          D-6 . E-6 . G-6 . E-6 . | D-6 . B-5 . A-5 . B-5 .
          E-6 . D-6 B-5 . A-5 B-5 . | E-6 . G-6 . A-6 . B-6 .
-         A-6 . H86 H00 H00 H00 H00 H00 | H00 H00 D04 D00 D00 D00 D00 ^^
+         A-6 . vibrato(8,6)*6 | vibrato(8,6)*2 volume-down(4)*5 ^^
   // The echo of the solo.
   solo:  . . . G-6:13 . A-6:13 . . | . . . . . . . G-6:13
          . E-6:13 . D-6:13 . E-6:13 . G-6:13 | . E-6:13 . D-6:13 . B-5:13 . A-5:13
@@ -300,7 +300,7 @@ pattern solo2 {
 
 pattern end rows=32 {
   open:  ^^ .*31
-  hat:   [A07 A05]*16
+  hat:   [speed(7) speed(5)]*16
   crash: x .*31
   kick:  x .*31
   bass:  E-2 . . . . . . . | .*8

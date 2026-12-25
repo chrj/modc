@@ -64,10 +64,14 @@ pattern squelch {
   kick:  [x... x... x... x...]*3 | x... x... x... ....
   hat:   [..x. ..x. ..x. ..x.]*4
   snare: .*56 | x.x. xxxx
-  acid:  D-3/Z14 . D-3/Z16 D-4/Z18 . D-3/Z1A F-3/Z1C . | D-3/Z1E . C-4/Z20 D-3/Z22 . A-3/Z24 G-3/Z26 F-3/Z28
-         D-3/Z2A . D-3/Z2C D-4/Z2E . D-3/Z30 F-3/Z32 . | D-3/Z34 . C-4/Z36 D-3/Z38 . A-3/Z3A G-3/Z3C F-3/Z3E
-         D-3/Z40 . D-3/Z43 D-4/Z46 . D-3/Z49 F-3/Z4C . | D-3/Z4F . C-4/Z52 D-3/Z55 . A-3/Z58 G-3/Z5B F-3/Z5E
-         D-3/Z60 . D-3/Z63 D-4/Z66 . D-3/Z69 F-3/Z6C . | D-3/Z60 . C-4/Z50 D-3/Z40 . A-3/Z30 == .
+  acid:  D-3/cutoff(20) . D-3/cutoff(22) D-4/cutoff(24) . D-3/cutoff(26) F-3/cutoff(28) . |
+         D-3/cutoff(30) . C-4/cutoff(32) D-3/cutoff(34) . A-3/cutoff(36) G-3/cutoff(38) F-3/cutoff(40)
+         D-3/cutoff(42) . D-3/cutoff(44) D-4/cutoff(46) . D-3/cutoff(48) F-3/cutoff(50) . |
+         D-3/cutoff(52) . C-4/cutoff(54) D-3/cutoff(56) . A-3/cutoff(58) G-3/cutoff(60) F-3/cutoff(62)
+         D-3/cutoff(64) . D-3/cutoff(67) D-4/cutoff(70) . D-3/cutoff(73) F-3/cutoff(76) . |
+         D-3/cutoff(79) . C-4/cutoff(82) D-3/cutoff(85) . A-3/cutoff(88) G-3/cutoff(91) F-3/cutoff(94)
+         D-3/cutoff(96) . D-3/cutoff(99) D-4/cutoff(102) . D-3/cutoff(105) F-3/cutoff(108) . |
+         D-3/cutoff(96) . C-4/cutoff(80) D-3/cutoff(64) . A-3/cutoff(48) == .
   tom:   .*24 | G-5 . . D-5 . . . . | .*32
   pad:   == .*63
   pad:   == .*63
@@ -88,7 +92,7 @@ pattern song {
   lead:  A-5 . . . . . D-6 . | . . E-6 . F-6 . . .
          D-6 . . . . . A#5 . | . . . . G-5 . A-5 .
          A#5 . . . . . F-6 . | . . E-6 . D-6 . . .
-         E-6 . . . H64 H00 C#6 . | . . A-5 . . == . .
+         E-6 . . . vibrato(6,4)*2 C#6 . | . . A-5 . . == . .
 }
 
 pattern end {
