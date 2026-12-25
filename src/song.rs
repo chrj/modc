@@ -3,6 +3,8 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::effect::Effect;
+
 /// The largest number of rows in an Impulse Tracker pattern.
 pub const MAX_ROWS: usize = 200;
 /// The smallest number of rows in an Impulse Tracker pattern.
@@ -74,37 +76,6 @@ impl Level {
 
     pub fn value(self) -> u8 {
         self.0
-    }
-}
-
-/// An Impulse Tracker effect: a letter from `A` to `Z` and a parameter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Effect {
-    /// 1 is `A` and 26 is `Z`.
-    command: u8,
-    parameter: u8,
-}
-
-impl Effect {
-    /// Parses a letter and two hexadecimal digits: `A02`.
-    pub fn parse(text: &str) -> Option<Effect> {
-        let &[letter @ b'A'..=b'Z', high, low] = text.as_bytes() else {
-            return None;
-        };
-        let high = char::from(high).to_digit(16)?;
-        let low = char::from(low).to_digit(16)?;
-        Some(Effect {
-            command: letter - b'A' + 1,
-            parameter: u8::try_from(high * 16 + low).ok()?,
-        })
-    }
-
-    pub fn command(self) -> u8 {
-        self.command
-    }
-
-    pub fn parameter(self) -> u8 {
-        self.parameter
     }
 }
 
