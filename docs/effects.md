@@ -4,7 +4,12 @@ An effect changes how a note or the song plays. This guide describes the Impulse
 
 ## How to write an effect
 
-An effect is a letter and two hexadecimal digits. In this guide, `x` is the first digit and `y` is the second digit. `xx` is one number with two digits.
+You can write an effect as a name or as a code. `C-5/vibrato(8,4)` and `C-5/H84` have the same result.
+
+- A name has decimal parameters in parentheses, with commas between them. Do not write spaces in an effect. A name without parameters has no parentheses: `loop-start`.
+- A code is an Impulse Tracker letter and two hexadecimal digits. In this guide, `x` is the first digit and `y` is the second digit. `xx` is one number with two digits.
+
+The tables in this guide give the name and the code of each effect. In the names, `x`, `y` and `xx` are decimal numbers. If a parameter is out of range, the error gives the permitted range. Some codes have no name.
 
 ```text
 lead: C-5/H84 H00 H00 . | E-5:40/D04 D00 D00 ^^
@@ -38,22 +43,30 @@ lead: C-5/H84 H00 H00 H00
 lead: C-5/H84 H00*15
 ```
 
+A name always gives its parameters, so write the same effect again:
+
+```text
+lead: C-5/vibrato(8,4) vibrato(8,4)*15
+```
+
+If `00` repeats the last parameter, the name does not accept 0. The exception is `arpeggio(0,0)`, which is the same as `J00`.
+
 Each channel remembers its parameters. `E`, `F` and `G` share one memory, so `E00` after `F04` slides down by 4. For the effects `B`, `C`, `M`, `V` and `X`, `00` is a value and not a repeat. For example, `M00` makes the channel silent. `A00` has no result.
 
 ## Volume
 
-| Effect | Result |
-|---|---|
-| `D0y` | Decrease the volume by y on each tick, except the first tick. |
-| `Dx0` | Increase the volume by x on each tick, except the first tick. |
-| `DFy` | Decrease the volume by y, one time. |
-| `DxF` | Increase the volume by x, one time. |
-| `Ixy` | Tremor: on for x ticks, then off for y ticks. |
-| `Rxy` | Tremolo: a volume wave with speed x and depth y. |
-| `Mxx` | Set the channel volume, from `00` to `40`. |
-| `Nxy` | Slide the channel volume. The parameters are the same as for `D`. |
-| `Vxx` | Set the volume of the song, from `00` to `80`. |
-| `Wxy` | Slide the volume of the song. The parameters are the same as for `D`. |
+| Name | Code | Result |
+|---|---|---|
+| `volume-down(y)` | `D0y` | Decrease the volume by y on each tick, except the first tick. |
+| `volume-up(x)` | `Dx0` | Increase the volume by x on each tick, except the first tick. |
+| `fine-volume-down(y)` | `DFy` | Decrease the volume by y, one time. |
+| `fine-volume-up(x)` | `DxF` | Increase the volume by x, one time. |
+| `tremor(x,y)` | `Ixy` | Tremor: on for x ticks, then off for y ticks. |
+| `tremolo(x,y)` | `Rxy` | Tremolo: a volume wave with speed x and depth y. |
+| `channel-volume(xx)` | `Mxx` | Set the channel volume, from 0 to 64 (`40`). |
+| `channel-volume-down(y)`, `channel-volume-up(x)` | `Nxy` | Slide the channel volume. The parameters are the same as for `D`. |
+| `song-volume(xx)` | `Vxx` | Set the volume of the song, from 0 to 128 (`80`). |
+| `song-volume-down(y)`, `song-volume-up(x)` | `Wxy` | Slide the volume of the song. The parameters are the same as for `D`. |
 
 The note volume is from 0 to 64. At speed 6, `D04` decreases it by 20 in each row, and a note at full volume is silent after four rows.
 
@@ -63,18 +76,18 @@ A new note sets the note volume again, but it does not change the channel volume
 
 ## Pitch
 
-| Effect | Result |
-|---|---|
-| `Exx` | Slide down by xx/16 of a semitone on each tick, except the first tick. |
-| `Fxx` | Slide up by the same quantity. |
-| `EFy`, `FFy` | Slide by y/16 of a semitone, one time. |
-| `EEy`, `FEy` | Slide by y/64 of a semitone, one time. |
-| `Gxx` | Slide to the note in the cell, and stop there. |
-| `Hxy` | Vibrato: a pitch wave with speed x and depth y. |
-| `Uxy` | Fine vibrato: the same as `H`, with a quarter of the depth. |
-| `Jxy` | Arpeggio: play the note, then x semitones higher, then y semitones higher. |
-| `Kxy` | Continue the vibrato, and slide the volume as `Dxy`. |
-| `Lxy` | Continue the slide of `G`, and slide the volume as `Dxy`. |
+| Name | Code | Result |
+|---|---|---|
+| `pitch-down(xx)` | `Exx` | Slide down by xx/16 of a semitone on each tick, except the first tick. |
+| `pitch-up(xx)` | `Fxx` | Slide up by the same quantity. |
+| `fine-pitch-down(y)`, `fine-pitch-up(y)` | `EFy`, `FFy` | Slide by y/16 of a semitone, one time. |
+| `extra-fine-pitch-down(y)`, `extra-fine-pitch-up(y)` | `EEy`, `FEy` | Slide by y/64 of a semitone, one time. |
+| `glide(xx)` | `Gxx` | Slide to the note in the cell, and stop there. |
+| `vibrato(x,y)` | `Hxy` | Vibrato: a pitch wave with speed x and depth y. |
+| `fine-vibrato(x,y)` | `Uxy` | Fine vibrato: the same as `H`, with a quarter of the depth. |
+| `arpeggio(x,y)` | `Jxy` | Arpeggio: play the note, then x semitones higher, then y semitones higher. |
+| `vibrato-volume-down(y)`, `vibrato-volume-up(x)` | `Kxy` | Continue the vibrato, and slide the volume as `Dxy`. |
+| `glide-volume-down(y)`, `glide-volume-up(x)` | `Lxy` | Continue the slide of `G`, and slide the volume as `Dxy`. |
 
 ### Slides
 
@@ -127,17 +140,17 @@ If the speed is a multiple of 3, for example 3, 6 or 9, each note of the chord h
 
 ## Hits and samples
 
-| Effect | Result |
-|---|---|
-| `Qxy` | Retrigger: start the sample again every y ticks. `x` changes the volume each time. |
-| `Oxx` | Start the sample at frame xx × 256. |
-| `SAy` | Add y × 65536 frames to the next `O` effects on the channel. |
-| `SCy` | Cut the note after y ticks. |
-| `SDy` | Start the note y ticks late. |
+| Name | Code | Result |
+|---|---|---|
+| `retrigger(y)` | `Qxy` | Retrigger: start the sample again every y ticks. `x` changes the volume each time. |
+| `offset(xx)` | `Oxx` | Start the sample at frame xx × 256. |
+| `high-offset(y)` | `SAy` | Add y × 65536 frames to the next `O` effects on the channel. |
+| `cut(y)` | `SCy` | Cut the note after y ticks. |
+| `delay(y)` | `SDy` | Start the note y ticks late. |
 
 ### Retrigger
 
-The first digit of `Q` changes the volume at each new start:
+The name `retrigger(y)` does not change the volume. To change the volume at each new start, use the code. The first digit of `Q` sets the change:
 
 | `x` | Change | `x` | Change |
 |---|---|---|---|
@@ -174,13 +187,13 @@ The minimum is one tick: `SC0` is the same as `SC1`, and `SD0` is the same as `S
 
 ## Pan
 
-| Effect | Result |
-|---|---|
-| `Xxx` | Set the pan, from `00` (left) to `FF` (right). |
-| `S8y` | Set the pan, from `0` (left) to `F` (right). |
-| `P0y` | Slide the pan to the right. |
-| `Px0` | Slide the pan to the left. |
-| `Yxy` | Panbrello: a pan wave with speed x and depth y. |
+| Name | Code | Result |
+|---|---|---|
+| `pan(xx)` | `Xxx` | Set the pan, from 0 (left) to 255 (`FF`, right). The `pan` option has a different range. |
+| None | `S8y` | Set the pan, from `0` (left) to `F` (right). |
+| `pan-right(y)` | `P0y` | Slide the pan to the right. |
+| `pan-left(x)` | `Px0` | Slide the pan to the left. |
+| `panbrello(x,y)` | `Yxy` | Panbrello: a pan wave with speed x and depth y. |
 
 If a sample has the `pan` option, each new note sets the pan of the sample again. In this case, write the effect in the cell of the note.
 
@@ -188,16 +201,16 @@ If a sample has the `pan` option, each new note sets the pan of the sample again
 
 These effects change the full song, so you can write them in any track.
 
-| Effect | Result |
-|---|---|
-| `Axx` | Set the speed: the number of ticks in each row. |
-| `Txx` | Set the tempo, from `20` (32) to `FF` (255). |
-| `T0y`, `T1y` | Decrease or increase the tempo by y on each tick, except the first tick. |
-| `Bxx` | Go to entry xx of the order. The first entry is `00`. |
-| `Cxx` | Go to row xx of the next pattern. The first row is `00`. |
-| `SB0`, `SBy` | `SB0` marks the start of a loop. `SBy` plays the loop y more times. |
-| `SEy` | Make the row longer by y rows. |
-| `S6y` | Make the row longer by y ticks. |
+| Name | Code | Result |
+|---|---|---|
+| `speed(xx)` | `Axx` | Set the speed: the number of ticks in each row. |
+| `tempo(xx)` | `Txx` | Set the tempo, from 32 (`20`) to 255 (`FF`). |
+| `tempo-down(y)`, `tempo-up(y)` | `T0y`, `T1y` | Decrease or increase the tempo by y on each tick, except the first tick. |
+| `jump(xx)` | `Bxx` | Go to entry xx of the order. The first entry is `00`. |
+| `next-pattern(xx)` | `Cxx` | Go to row xx of the next pattern. The first row is `00`. |
+| `loop-start`, `loop(y)` | `SB0`, `SBy` | `SB0` marks the start of a loop. `SBy` plays the loop y more times. |
+| `hold-rows(y)` | `SEy` | Make the row longer by y rows. |
+| `hold-ticks(y)` | `S6y` | Make the row longer by y ticks. |
 
 A change of the speed or the tempo stays after the end of the pattern.
 
@@ -220,16 +233,16 @@ To play an introduction one time and then repeat the song, put `B01` on the last
 
 These effects work only if the song declares an [instrument](../README.md#instruments). They then work on all tracks. For the use of the filter, refer to [Instruments](instruments.md#the-filter). A plain sample has no envelopes and no fade-out.
 
-| Effect | Result |
-|---|---|
-| `Z00` to `Z7F` | Set the cutoff of the filter. `7F` is open. |
-| `Z80` to `Z8F` | Set the resonance of the filter. |
-| `S70` | Cut the previous notes that continue to play. |
-| `S71`, `S72` | Release or fade these notes. |
-| `S73` to `S76` | Change `new-note` for the current note: cut, continue, release or fade. |
-| `S77`, `S78` | Stop or start the volume envelope. |
-| `S79`, `S7A` | Stop or start the pan envelope. |
-| `S7B`, `S7C` | Stop or start the pitch or filter envelope. |
+| Name | Code | Result |
+|---|---|---|
+| `cutoff(xx)` | `Z00` to `Z7F` | Set the cutoff of the filter, from 0 to 127 (`7F`). 127 is open. |
+| `resonance(y)` | `Z80` to `Z8F` | Set the resonance of the filter, from 0 to 15. |
+| `previous-cut` | `S70` | Cut the previous notes that continue to play. |
+| `previous-release`, `previous-fade` | `S71`, `S72` | Release or fade these notes. |
+| `new-note-cut`, `new-note-continue`, `new-note-release`, `new-note-fade` | `S73` to `S76` | Change `new-note` for the current note: cut, continue, release or fade. |
+| `volume-envelope-off`, `volume-envelope-on` | `S77`, `S78` | Stop or start the volume envelope. |
+| `pan-envelope-off`, `pan-envelope-on` | `S79`, `S7A` | Stop or start the pan envelope. |
+| `tone-envelope-off`, `tone-envelope-on` | `S7B`, `S7C` | Stop or start the pitch or filter envelope. |
 
 ## The source of the numbers
 
