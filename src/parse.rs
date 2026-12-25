@@ -4,9 +4,10 @@ use std::fmt;
 use std::path::PathBuf;
 use std::str::FromStr;
 
+use crate::effect::Effect;
 use crate::song::{
-    Cell, Effect, Envelope, Event, Instrument, Level, Loop, NewNote, Note, Pattern, Point, Sample,
-    Song, Source, Span, Tone, Track, Zone, MAX_ROWS, MIN_ROWS,
+    Cell, Envelope, Event, Instrument, Level, Loop, NewNote, Note, Pattern, Point, Sample, Song,
+    Source, Span, Tone, Track, Zone, MAX_ROWS, MIN_ROWS,
 };
 
 const DEFAULT_ROWS: usize = 64;
@@ -646,9 +647,10 @@ fn parse_step(step: char, sample: Option<&Sample>) -> Option<Cell> {
 
 /// Parses `event:volume/effect`. Each part is optional, but one part must be there.
 fn parse_cell(word: Word, text: &str, sample: Option<&Sample>) -> Result<Cell, Error> {
-    if let Some(effect) = Effect::parse(text) {
+    let named = !text.contains('/') && Effect::is_named(text);
+    if named || Effect::parse(text).is_some() {
         return Ok(Cell {
-            effect: Some(effect),
+            effect: Some(parse_effect(word, text)?),
             ..Cell::default()
         });
     }
@@ -682,7 +684,7 @@ fn parse_cell(word: Word, text: &str, sample: Option<&Sample>) -> Result<Cell, E
         _ => Cell {
             event: Some(Event::Play(Note::parse(event).ok_or_else(|| {
                 word.error(format!(
-                    "unknown cell `{event}`. Use a note (`C-5`), `x`, `o`, `^^`, `==`, `.` or an effect (`A02`)"
+                    "unknown cell `{event}`. Use a note (`C-5`), `x`, `o`, `^^`, `==`, `.` or an effect (`A02` or `speed(2)`)"
                 ))
             })?)),
             ..Cell::default()
@@ -696,11 +698,10 @@ fn parse_cell(word: Word, text: &str, sample: Option<&Sample>) -> Result<Cell, E
 }
 
 fn parse_effect(word: Word, text: &str) -> Result<Effect, Error> {
-    Effect::parse(text).ok_or_else(|| {
-        word.error(format!(
-            "`{text}` is not an effect. Write a letter and two hexadecimal digits: `A02`"
-        ))
-    })
+    match Effect::parse(text) {
+        Some(effect) => Ok(effect),
+        None => Effect::parse_named(text).map_err(|reason| word.error(reason)),
+    }
 }
 
 fn parse_loop(word: Word, text: &str) -> Result<Loop, Error> {
@@ -959,6 +960,28 @@ mod tests {
                 },
             ),
             (
+                "D#5:32/vibrato(6,3)",
+                Cell {
+                    volume: level(32),
+                    effect: Effect::parse("H63"),
+                    ..play("D#5")
+                },
+            ),
+            (
+                "speed(2)",
+                Cell {
+                    effect: Effect::parse("A02"),
+                    ..Cell::default()
+                },
+            ),
+            (
+                "loop-start",
+                Cell {
+                    effect: Effect::parse("SB0"),
+                    ..Cell::default()
+                },
+            ),
+            (
                 ":10",
                 Cell {
                     volume: level(10),
@@ -1154,6 +1177,13 @@ mod tests {
     }
 
     #[test]
+    fn repeats_a_named_effect() {
+        let named = cells("C-3/glide(16) glide(16)*3 [speed(7) speed(5)]*14").unwrap();
+        let codes = cells("C-3/G10 G10*3 [A07 A05]*14").unwrap();
+        assert_eq!(named, codes);
+    }
+
+    #[test]
     fn repeats_nested_groups() {
         let parsed = cells("[[C-3 .]*3 D-3 .]*4").unwrap();
         let expected = [
@@ -1181,6 +1211,14 @@ mod tests {
             ("x... H-3", 9, "unknown cell `H-3`"),
             ("C-3:65", 4, "`65` is not a whole number from 0 to 64"),
             ("C-3/9", 4, "`9` is not an effect"),
+            (
+                "x... C-3/vibrato(6,16)",
+                9,
+                "`16` is not a whole number from 1 to 15",
+            ),
+            ("vibrato(6, 3)", 4, "`vibrato(6,` must end with `)`"),
+            ("vibrato", 4, "`vibrato` has the wrong number"),
+            ("vibrat(6,3)", 4, "`vibrat(6,3)` is not an effect"),
             ("[x...", 4, "this `[` has no `]`"),
             ("x...]", 8, "this `]` has no `[`"),
             ("x*0", 4, "`0` is not a whole number from 1 to 200"),

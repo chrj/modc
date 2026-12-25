@@ -83,8 +83,9 @@ A track starts with the name of a sample or an instrument, and a colon. It conti
 | `C-3`, `F#4` | Play a note. `C-5` is middle C. |
 | `^^` | Cut the note. |
 | `==` | Release the note of an [instrument](#instruments). |
-| `A02` | An Impulse Tracker effect. Refer to [Effects](docs/effects.md). |
-| `C-3:40/H63` | A note with a volume and an effect. Each part is optional. |
+| `vibrato(6,3)` | An effect with decimal parameters. Refer to [Effects](docs/effects.md). |
+| `H63` | The same effect as an Impulse Tracker code: a letter and two hexadecimal digits. |
+| `C-3:40/vibrato(6,3)` | A note with a volume and an effect. Each part is optional. |
 
 - You can write `x`, `o` and `.` together: `x..o`.
 - `*4` repeats a cell, a word such as `x...`, or a group in `[ ]`. Groups can contain groups.
@@ -140,7 +141,6 @@ Each sample and each instrument has its own channel. If a pattern has two tracks
 ## Limits
 
 - modc writes only IT modules.
-- An effect parameter is always two hexadecimal digits.
 
 ## License
 
