@@ -478,7 +478,9 @@ mod tests {
     use crate::parse;
 
     fn parse(source: &str) -> Result<Song, parse::Error> {
-        parse::parse(source).map(|(song, _)| song)
+        parse::parse(source)
+            .map(|(song, _)| song)
+            .map_err(|errors| errors.first)
     }
 
     fn audio(rate: u32, frames: usize) -> Audio {
