@@ -79,6 +79,11 @@ fn peak(audio: &[f64]) -> f64 {
     audio.iter().fold(0.0, |peak, value| value.abs().max(peak))
 }
 
+/// The mean of the squares of the values.
+fn energy(audio: &[f64]) -> f64 {
+    audio.iter().map(|value| value * value).sum::<f64>() / audio.len() as f64
+}
+
 /// The frequency in Hz, from the time between the first and the last start of a cycle.
 fn frequency(audio: &[f64]) -> f64 {
     let starts: Vec<f64> = audio
@@ -159,6 +164,62 @@ fn there_is_silence_after_a_note_cut() {
     for index in 8..32 {
         let peak = peak(row(&audio, index));
         assert!(peak < 0.001, "a peak of {peak} in row {index}");
+    }
+}
+
+/// The number of notes, 1 or 2, that play at the end. The instrument `i` plays two notes.
+fn notes_at_the_end(directory: &Path, instrument: &str, cells: &str) -> usize {
+    let song = format!(
+        "song \"T\"\nsample a \"a.wav\" loop=all volume=20\nsample b \"a.wav\" loop=all volume=20\ninstrument i {instrument} new-note=continue\npattern p rows=32 {{\ni: {cells}\n}}\norder p"
+    );
+    let audio = play(directory, &song);
+    // Two equal waves have 4 times the energy of one wave. Two different waves have 2 times.
+    if energy(row(&audio, 31)) > 1.5 * energy(row(&audio, 1)) {
+        2
+    } else {
+        1
+    }
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn a_new_note_stops_only_its_duplicates() {
+    let directory = directory("duplicates");
+    let same = "C-5 .*7 C-5 .*23";
+    let different = "C-5 .*7 C-6 .*23";
+    let cases = [
+        ("a", same, 2),
+        ("a duplicate=note", same, 1),
+        ("a duplicate=note", different, 2),
+        ("a duplicate=sample", different, 1),
+        ("a:..B-5 b:C-6.. duplicate=sample", different, 2),
+        ("a:..B-5 b:C-6.. duplicate=instrument", different, 1),
+    ];
+    for (instrument, cells, expected) in cases {
+        let notes = notes_at_the_end(&directory, instrument, cells);
+        assert_eq!(notes, expected, "{instrument}: {cells}");
+    }
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn each_action_for_duplicates_has_a_different_result() {
+    let directory = directory("duplicate-actions");
+    // The number of notes for `cut`, `release` and `fade`.
+    let cases = [
+        // Without a fade-out, only `cut` stops the duplicate.
+        ("fade=0", [1, 2, 2]),
+        // The envelope ends the duplicate only after its release.
+        ("fade=0 volume-envelope=0:64:sustain,6:0", [1, 1, 2]),
+        // The fade-out starts immediately with `fade`, but only after 200 ticks with `release`.
+        ("volume-envelope=0:64:sustain,200:64", [1, 2, 1]),
+    ];
+    for (options, expected) in cases {
+        let notes = ["cut", "release", "fade"].map(|action| {
+            let instrument = format!("a duplicate=note duplicate-action={action} {options}");
+            notes_at_the_end(&directory, &instrument, "C-5 .*7 C-5 .*23")
+        });
+        assert_eq!(notes, expected, "{options}");
     }
 }
 
