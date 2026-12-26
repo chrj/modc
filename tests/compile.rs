@@ -88,7 +88,29 @@ fn gives_the_position_of_a_warning() {
 }
 
 #[test]
-fn shows_warnings_and_can_refuse_them() {
+fn gives_all_syntax_errors() {
+    let song = "song T\nsample a \"a.wav\" pan=99\npattern p rows=32 {\na: H-3\na: x .*31\na: x\n}";
+    let errors: Vec<String> = modc::syntax_errors(song)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        errors,
+        [
+            "1:6: expected text in quotes, found `T`",
+            "2:18: `99` is not a whole number from 0 to 64",
+            "4:4: unknown cell `H-3`. Use a note (`C-5`), a chord (`C-5maj`), `x`, `o`, `^^`, `==`, `.`, an effect (`A02` or `speed(2)`), or the name of a phrase",
+            "6:1: the track has 1 rows, but the pattern `p` has 32",
+            "7:2: the file has no `order` line. Add `order` and pattern names",
+        ]
+    );
+    let first = modc::compile(song, Path::new("")).unwrap_err();
+    assert_eq!(first.to_string(), errors[0]);
+    assert!(modc::syntax_errors(SONG).is_empty());
+}
+
+#[test]
+fn shows_errors_and_warnings_and_can_refuse_warnings() {
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("warnings");
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
@@ -115,6 +137,11 @@ fn shows_warnings_and_can_refuse_them() {
         format!("{warning}s.modc: modc did not write the module, because the song has warnings. Correct them, or remove `--deny-warnings`\n")
     );
     assert!(!module.exists());
+
+    let (success, errors) = run("song T\nmelody", &[]);
+    assert!(!success);
+    let positions: Vec<&str> = errors.lines().map(|line| &line[..11]).collect();
+    assert_eq!(positions, ["s.modc:1:6:", "s.modc:2:1:"]);
 
     assert_eq!(run(&bad, &[]), (true, warning.to_string()));
     assert!(module.exists());
