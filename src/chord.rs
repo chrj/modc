@@ -47,7 +47,7 @@ impl Chord {
             })?;
         let notes = intervals
             .iter()
-            .map(|&interval| root.up(interval))
+            .map(|&interval| root.transpose(i32::from(interval)))
             .collect::<Option<Vec<Note>>>()
             .ok_or_else(|| {
                 format!(
@@ -59,6 +59,19 @@ impl Chord {
             root,
             intervals,
             notes,
+        })
+    }
+
+    /// Moves all notes by a number of semitones, if all the new notes exist.
+    pub fn transpose(&self, semitones: i32) -> Option<Chord> {
+        Some(Chord {
+            root: self.root.transpose(semitones)?,
+            intervals: self.intervals,
+            notes: self
+                .notes
+                .iter()
+                .map(|note| note.transpose(semitones))
+                .collect::<Option<_>>()?,
         })
     }
 

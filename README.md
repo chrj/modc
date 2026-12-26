@@ -20,7 +20,7 @@ ffplay examples/winter.it
 
 | Song | Shows |
 |---|---|
-| `examples/winter.modc` | Arpeggio chords and an echo |
+| `examples/winter.modc` | Arpeggio chords, a phrase and an echo |
 | `examples/instrument-demo.modc` | Six instruments from one sample: envelopes, filter sweeps, releases and overlapping notes |
 | `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums, a bass with one sample for each string, note slides, vibrato and volume slides |
 
@@ -82,6 +82,7 @@ A track starts with the name of a sample or an instrument, and a colon. It conti
 | `o` | Play the root note at half volume. |
 | `C-3`, `F#4` | Play a note. `C-5` is middle C. |
 | `C-3maj`, `F#4min7` | Play a [chord](#chords). |
+| `riff`, `riff+5` | Play a [phrase](#phrases). |
 | `^^` | Cut the note. |
 | `==` | Release the note of an [instrument](#instruments). |
 | `vibrato(6,3)` | An effect with decimal parameters. Refer to [Effects](docs/effects.md). |
@@ -91,6 +92,42 @@ A track starts with the name of a sample or an instrument, and a colon. It conti
 - You can write `x`, `o` and `.` together: `x..o`.
 - `*4` repeats a cell, a word such as `x...`, or a group in `[ ]`. Groups can contain groups.
 - `|` has no effect. Use it to divide the rows visually.
+
+### Phrases
+
+A phrase is a list of cells with a name. Declare it before the patterns, and write its name in a track:
+
+```text
+phrase riff {
+  C-5 . E-5 . | G-5:40 . . .
+}
+
+pattern verse rows=32 {
+  lead: riff riff+5 riff-2 riff
+  bass: [riff-24]*4
+}
+```
+
+- `riff+5` plays the phrase 5 semitones higher, and `riff-2` plays it 2 semitones lower.
+- A phrase can have 1 to 200 rows. You can repeat it, and you can use it in groups and in other phrases.
+- A phrase has no sound of its own. `x` and `o` play the root note of the track, and a transposition moves this note too.
+- You cannot add a volume or an effect to the name of a phrase. Write them in the cells of the phrase.
+- The name of a phrase cannot be a cell, such as `xo` or `A02`.
+
+### Echo
+
+Write `echo=rows,volume` after the name of a track to repeat the track later on a different channel:
+
+```text
+bell echo=3,14: A-5 . . C-6 | . . E-6 . | .*24
+```
+
+- The echo starts 3 rows later, and its notes have the volume 14.
+- If a cell has a volume, the echo keeps the proportion. For a sample with `volume=40`, the echo of `A-5:20` has the volume 7.
+- The echo copies the effects, but not the effects that change the full song, such as `tempo(140)`.
+- The echo does not continue into the next pattern. In this example, the last 3 rows of the track have no echo. If the track stops a note in these rows, the echo stops on the last row of the pattern.
+- If a sample has a loop, stop its note with `^^` or `==` before the end of the pattern. If you do not, and the next pattern has no echo for this track, the last note of the echo continues to play.
+- To use `echo` and `chords` together, write `pad chords=channels echo=3,14:`. The echo then uses as many channels as the track.
 
 ### Chords
 
@@ -176,7 +213,7 @@ For the release, overlapping notes, the filter and recipes for sounds, refer to 
 
 ### Channels
 
-Each sample and each instrument has its own channel. If a pattern has two tracks with the same name, the second track gets a second channel. Use this for echoes. A track with `chords=channels` has one channel for each note of its largest chord. A song can have 64 channels.
+Each sample and each instrument has its own channel. If a pattern has two tracks with the same name, the second track gets a second channel. An `echo` also has its own channel. A track with `chords=channels` has one channel for each note of its largest chord. A song can have 64 channels.
 
 ## Limits
 

@@ -7,10 +7,14 @@ sample bass  "samples/bass.wav"  volume=44 loop=all
 sample chord "samples/lead.wav"  volume=14 loop=all pan=22
 sample bell  "samples/bell.wav"  volume=40
 
-// Am F C G. Each chord is an arpeggio, so it uses only one channel.
+// Am F C G
+phrase changes {
+  A-4min .*15 | F-4maj .*15
+  C-5maj .*15 | G-4maj .*15
+}
+
 pattern intro {
-  chord chords=arpeggio: A-4min .*15 | F-4maj .*15
-                         C-5maj .*15 | G-4maj .*15
+  chord chords=arpeggio: changes
   bell:  A-5 . . . E-5 . . . C-6 . . . B-5 . . .
          A-5 . . . F-5 . . . C-5 . . . .   . . .
          G-5 . . . E-5 . . . C-6 . . . G-5 . . .
@@ -25,17 +29,13 @@ pattern verse {
          [F-2 . . F-2 | ^^ . F-3 . | F-2 . . F-2 | ^^ . G-2 .]
          [C-3 . . C-3 | ^^ . C-4 . | C-3 . . C-3 | ^^ . B-2 .]
          [G-2 . . G-2 | ^^ . G-3 . | G-2 . . G-2 | ^^ . G#2 .]
-  chord chords=arpeggio: A-4min .*15 | F-4maj .*15
-                         C-5maj .*15 | G-4maj .*15
-  bell:  A-5 . . C-6 . . E-6 . | D-6 . C-6 . B-5 . . .
+  chord chords=arpeggio: changes
+  // The echo plays on a second channel, three rows later.
+  bell echo=3,14:
+         A-5 . . C-6 . . E-6 . | D-6 . C-6 . B-5 . . .
          A-5 . . C-6 . . F-6 . | E-6 . C-6 . A-5 . . .
          G-5 . . C-6 . . E-6 . | G-6 . E-6 . C-6 . . .
          B-5 . . D-6 . . G-6 . | F-6 . D-6 . B-5 . . .
-  // The second track with the same sample is an echo, three rows later.
-  bell:  . . . A-5:14 . . C-6:14 . | . E-6:14 . D-6:14 . C-6:14 . B-5:14
-         . . . A-5:14 . . C-6:14 . | . F-6:14 . E-6:14 . C-6:14 . A-5:14
-         . . . G-5:14 . . C-6:14 . | . E-6:14 . G-6:14 . E-6:14 . C-6:14
-         . . . B-5:14 . . D-6:14 . | . G-6:14 . F-6:14 . D-6:14 . B-5:14
 }
 
 pattern outro rows=32 {

@@ -44,10 +44,13 @@ impl Note {
             .then(|| Note((octave - b'0') * 12 + semitone))
     }
 
-    /// Gives the note that is `semitones` higher, if there is one.
-    pub fn up(self, semitones: u8) -> Option<Note> {
-        let number = self.0.checked_add(semitones)?;
-        (number <= Note::MAX.0).then_some(Note(number))
+    /// Gives the note that is `semitones` higher, or lower if the number is negative.
+    pub fn transpose(self, semitones: i32) -> Option<Note> {
+        let number = i32::from(self.0).checked_add(semitones)?;
+        u8::try_from(number)
+            .ok()
+            .filter(|&number| number <= Note::MAX.0)
+            .map(Note)
     }
 
     pub fn number(self) -> u8 {
@@ -74,6 +77,18 @@ impl Level {
 
     pub fn new(value: u8) -> Option<Level> {
         (value <= 64).then_some(Level(value))
+    }
+
+    /// Multiplies the level by `by / full`. The result is not more than 64. If `full` is 0, there
+    /// is no proportion, and the level is a part of 64.
+    pub fn scale(self, by: Level, full: Level) -> Level {
+        let full = if full == Level::MIN { Level::MAX } else { full };
+        let full = u32::from(full.0);
+        let value = (u32::from(self.0) * u32::from(by.0) + full / 2) / full;
+        u8::try_from(value)
+            .ok()
+            .and_then(Level::new)
+            .unwrap_or(Level::MAX)
     }
 
     pub fn half(self) -> Level {
@@ -248,6 +263,35 @@ mod tests {
     fn shows_a_note_as_it_is_written() {
         for text in ["C-0", "C#5", "F-3", "A#2", "B-9"] {
             assert_eq!(Note::parse(text).unwrap().to_string(), text);
+        }
+    }
+
+    #[test]
+    fn transposes_only_to_notes_that_exist() {
+        let transpose = |note, semitones| {
+            Note::parse(note)
+                .and_then(|note| note.transpose(semitones))
+                .map(|note| note.to_string())
+        };
+        assert_eq!(transpose("A-4", 5).as_deref(), Some("D-5"));
+        assert_eq!(transpose("C-1", -12).as_deref(), Some("C-0"));
+        assert_eq!(transpose("C-0", -1), None);
+        assert_eq!(transpose("B-9", 1), None);
+        assert_eq!(transpose("C-5", i32::MAX), None);
+    }
+
+    #[test]
+    fn scales_a_level() {
+        let cases = [
+            (40, 14, 40, 14),
+            (20, 14, 40, 7),
+            (64, 14, 10, 64),
+            (9, 14, 0, 2),
+            (1, 1, 64, 0),
+        ];
+        for (level, by, full, expected) in cases {
+            let [level, by, full] = [level, by, full].map(|value| Level::new(value).unwrap());
+            assert_eq!(level.scale(by, full).value(), expected);
         }
     }
 }
