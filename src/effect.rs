@@ -87,6 +87,24 @@ impl Effect {
         }
     }
 
+    /// Tells if the effect changes a setting of the channel, which also applies to later notes,
+    /// or the previous notes that continue to play.
+    pub fn is_channel_setting(self) -> bool {
+        match self.command + b'A' - 1 {
+            b'M' | b'N' | b'P' | b'X' | b'Z' => true,
+            b'S' => matches!(
+                self.parameter,
+                0x10..=0x1F | 0x30..=0x5F | 0x70..=0x72 | 0x80..=0xAF | 0xF0..=0xFF
+            ),
+            _ => false,
+        }
+    }
+
+    /// Tells if the effect starts the event of the cell late.
+    pub fn is_delay(self) -> bool {
+        self.command == b'S' - b'A' + 1 && self.parameter >> 4 == 0xD
+    }
+
     /// Tells if the text has the form of a named effect. The parameters can be incorrect.
     pub fn is_named(text: &str) -> bool {
         text.contains('(') || find(text).is_some()
@@ -329,6 +347,20 @@ mod tests {
             "D04", "G10", "H84", "M40", "X80", "Z7F", "SC1", "SD1", "S70",
         ] {
             assert!(!Effect::parse(code).unwrap().is_global(), "{code}");
+        }
+    }
+
+    #[test]
+    fn knows_the_effects_that_change_a_setting_of_the_channel() {
+        for code in [
+            "M40", "N01", "P10", "X80", "Z7F", "S31", "S70", "S72", "S88", "SA1",
+        ] {
+            assert!(Effect::parse(code).unwrap().is_channel_setting(), "{code}");
+        }
+        for code in [
+            "D04", "E04", "G10", "H84", "S73", "SC1", "SD1", "SE1", "T80",
+        ] {
+            assert!(!Effect::parse(code).unwrap().is_channel_setting(), "{code}");
         }
     }
 

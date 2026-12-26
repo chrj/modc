@@ -153,7 +153,7 @@ struct OpenPattern {
     at: Position,
     name: String,
     rows: usize,
-    tracks: Vec<Track>,
+    tracks: Vec<OpenTrack>,
     current: Option<OpenTrack>,
 }
 
@@ -162,7 +162,7 @@ struct Parser {
     header: Option<(String, u8, u8)>,
     samples: Vec<Sample>,
     instruments: Vec<Instrument>,
-    patterns: Vec<Pattern>,
+    patterns: Vec<OpenPattern>,
     order: Vec<usize>,
     open: Option<OpenPattern>,
 }
@@ -425,11 +425,7 @@ impl Parser {
                 return Err(extra.error("a line with `}` must contain nothing else"));
             }
             open.close_track()?;
-            self.patterns.push(Pattern {
-                name: open.name,
-                rows: open.rows,
-                tracks: open.tracks,
-            });
+            self.patterns.push(open);
             return Ok(());
         }
 
@@ -555,7 +551,7 @@ impl Parser {
             speed,
             samples: self.samples,
             instruments: self.instruments,
-            patterns: self.patterns,
+            patterns: divide_tracks(self.patterns),
             order: self.order,
         })
     }
@@ -577,15 +573,7 @@ impl OpenPattern {
                 self.rows
             )));
         }
-        let channels = match track.chords {
-            Some(ChordMode::Channels) => divide_chords(&track.steps, track.stop),
-            Some(ChordMode::Arpeggio) => vec![play_arpeggios(&track.steps)],
-            None => vec![track.steps.iter().map(|step| step.cell).collect()],
-        };
-        self.tracks.extend(channels.into_iter().map(|cells| Track {
-            source: track.source,
-            cells,
-        }));
+        self.tracks.push(track);
         Ok(())
     }
 }
@@ -670,6 +658,12 @@ fn split_header<'a, 'b>(
     rest: &'b [Word<'a>],
 ) -> Result<(Option<Header<'a>>, &'b [Word<'a>]), Error> {
     if let Some(name) = first.text.strip_suffix(':') {
+        if let Some(option) = rest.first().filter(|word| word.text.starts_with("chords=")) {
+            return Err(option.error(format!(
+                "write the option before the colon: `{name} {}:`",
+                option.text.trim_end_matches(':')
+            )));
+        }
         return Ok((Some((name, None)), rest));
     }
     let Some((word, cells)) = rest.split_first() else {
@@ -726,41 +720,108 @@ fn play_arpeggios(steps: &[Step]) -> Vec<Cell> {
         .collect()
 }
 
-/// Makes one list of cells for each note of the largest chord.
+/// Divides the tracks of all patterns into channels.
 ///
-/// A cell without a note applies to all channels. `stop` ends the previous note of a channel
-/// if the new chord has no note for it.
-fn divide_chords(steps: &[Step], stop: Event) -> Vec<Vec<Cell>> {
-    let size = |step: &Step| step.chord.as_ref().map_or(1, |chord| chord.notes().len());
-    let channels = steps.iter().map(size).max().unwrap_or(1);
-    let cell = |step: &Step, channel: usize| {
-        let cell = step.cell;
-        if channel == 0 {
-            return cell;
-        }
-        let event = match (cell.event, &step.chord) {
-            (Some(Event::Play(_)), chord) => {
-                let note = chord.as_ref().and_then(|chord| chord.notes().get(channel));
-                let Some(&note) = note else {
-                    return Cell {
-                        event: Some(stop),
-                        ..Cell::default()
-                    };
-                };
-                Some(Event::Play(note))
-            }
-            (event, _) => event,
-        };
-        Cell {
-            event,
-            volume: cell.volume,
-            // On more than one channel, a slide of the tempo or the song volume is too large.
-            effect: cell.effect.filter(|effect| !effect.is_global()),
-        }
+/// If a track has `chords=channels`, it has the same number of channels in each pattern. Thus a
+/// small chord can stop the notes of a large chord in the previous pattern.
+fn divide_tracks(patterns: Vec<OpenPattern>) -> Vec<Pattern> {
+    let channels = |source: Source, copy: usize| {
+        patterns
+            .iter()
+            .filter_map(|pattern| {
+                pattern
+                    .tracks
+                    .iter()
+                    .filter(|t| t.source == source)
+                    .nth(copy)
+            })
+            .filter(|track| track.chords == Some(ChordMode::Channels))
+            .flat_map(|track| &track.steps)
+            .filter_map(|step| step.chord.as_ref())
+            .map(|chord| chord.notes().len())
+            .max()
+            .unwrap_or(1)
     };
-    (0..channels)
-        .map(|channel| steps.iter().map(|step| cell(step, channel)).collect())
+    patterns
+        .iter()
+        .map(|pattern| {
+            let mut tracks = Vec::new();
+            for (index, track) in pattern.tracks.iter().enumerate() {
+                let source = track.source;
+                let earlier = &pattern.tracks[..index];
+                let copy = earlier.iter().filter(|t| t.source == source).count();
+                let cells = match track.chords {
+                    Some(ChordMode::Channels) => {
+                        divide_chords(&track.steps, track.stop, channels(source, copy))
+                    }
+                    Some(ChordMode::Arpeggio) => vec![play_arpeggios(&track.steps)],
+                    None => vec![track.steps.iter().map(|step| step.cell).collect()],
+                };
+                tracks.extend(cells.into_iter().map(|cells| Track { source, cells }));
+            }
+            Pattern {
+                name: pattern.name.clone(),
+                rows: pattern.rows,
+                tracks,
+            }
+        })
         .collect()
+}
+
+/// Makes the cells of each channel. `stop` ends the previous note of a channel if the new chord
+/// has no note for it.
+fn divide_chords(steps: &[Step], stop: Event, channels: usize) -> Vec<Vec<Cell>> {
+    let mut out = vec![Vec::with_capacity(steps.len()); channels];
+    // The number of channels that play. At the start, a chord of the previous pattern can
+    // continue on all of them.
+    let mut active = channels;
+    for step in steps {
+        let playing = match (step.cell.event, &step.chord) {
+            (Some(Event::Play(_)), Some(chord)) => chord.notes().len(),
+            (Some(Event::Play(_)), None) => 1,
+            _ => active,
+        };
+        for (channel, cells) in out.iter_mut().enumerate() {
+            cells.push(if channel == 0 {
+                step.cell
+            } else if channel < playing {
+                playing_cell(step, channel)
+            } else {
+                stopped_cell(step.cell, (channel < active).then_some(stop))
+            });
+        }
+        active = match step.cell.event {
+            Some(Event::Cut) => 0,
+            _ => playing,
+        };
+    }
+    out
+}
+
+/// The cell of a channel after the first, if the channel plays a note of the chord.
+fn playing_cell(step: &Step, channel: usize) -> Cell {
+    let note = step
+        .chord
+        .as_ref()
+        .and_then(|chord| chord.notes().get(channel));
+    Cell {
+        event: note.copied().map(Event::Play).or(step.cell.event),
+        volume: step.cell.volume,
+        // On more than one channel, a slide of the tempo or the song volume is too large.
+        effect: step.cell.effect.filter(|effect| !effect.is_global()),
+    }
+}
+
+/// The cell of a channel that has no note in the chord. The volume and most effects do not
+/// apply, because a released note can continue to sound.
+fn stopped_cell(cell: Cell, stop: Option<Event>) -> Cell {
+    Cell {
+        event: stop,
+        volume: None,
+        effect: cell
+            .effect
+            .filter(|effect| effect.is_channel_setting() || (stop.is_some() && effect.is_delay())),
+    }
 }
 
 /// The sound that plays the cells of a track.
@@ -1459,6 +1520,98 @@ mod tests {
     }
 
     #[test]
+    fn applies_a_cell_only_to_the_channels_that_play() {
+        let cases: [(&str, &[&str]); 6] = [
+            // The notes that a smaller chord releases keep their volume and pitch.
+            (
+                "C-5maj D-5 :40 D04 H84 == ^^ .*25",
+                &[
+                    "C-5 D-5 :40 D04 H84 == ^^ .*25",
+                    "E-5 == .*30",
+                    "G-5 == .*30",
+                ],
+            ),
+            // A channel stops one time. The first note also stops a chord of the previous pattern.
+            (
+                "[C-5 .]*2 C-5maj .*27",
+                &["[C-5 .]*2 C-5 .*27", "== .*3 E-5 .*27", "== .*3 G-5 .*27"],
+            ),
+            // Before the first note, a chord of the previous pattern can play.
+            (
+                ":20 ^^ :30 C-5maj .*28",
+                &[
+                    ":20 ^^ :30 C-5 .*28",
+                    ":20 ^^ . E-5 .*28",
+                    ":20 ^^ . G-5 .*28",
+                ],
+            ),
+            // A released chord keeps its channels.
+            (
+                "C-5maj == :20 D-5 .*28",
+                &[
+                    "C-5 == :20 D-5 .*28",
+                    "E-5 == :20 == .*28",
+                    "G-5 == :20 == .*28",
+                ],
+            ),
+            // The settings of a channel also apply to the next chord.
+            (
+                "C-5maj D-5/M20 :9/X80 Z40 S71 .*27",
+                &[
+                    "C-5 D-5/M20 :9/X80 Z40 S71 .*27",
+                    "E-5 ==/M20 X80 Z40 S71 .*27",
+                    "G-5 ==/M20 X80 Z40 S71 .*27",
+                ],
+            ),
+            // A late note stops the other channels at the same time.
+            (
+                "C-5maj D-5/SD2 C-5maj D-5/S70 .*28",
+                &[
+                    "C-5 D-5/SD2 C-5 D-5/S70 .*28",
+                    "E-5 ==/SD2 E-5 ==/S70 .*28",
+                    "G-5 ==/SD2 G-5 ==/S70 .*28",
+                ],
+            ),
+        ];
+        for (track, expected) in cases {
+            let sound = "new-note=release";
+            let expected: Vec<Vec<Cell>> = expected
+                .iter()
+                .flat_map(|track| channels(sound, "i", track).unwrap())
+                .collect();
+            assert_eq!(
+                channels(sound, "i chords=channels", track),
+                Ok(expected),
+                "{track}"
+            );
+        }
+    }
+
+    #[test]
+    fn stops_the_chord_of_a_different_pattern() {
+        let song = parse(concat!(
+            "song \"T\"\nsample s \"s.wav\"\n",
+            "pattern a rows=32 {\ns chords=channels: A-4min7 .*31\n}\n",
+            "pattern b rows=32 {\ns chords=channels: F-4maj .*31\ns: x .*31\n}\n",
+            "order a b",
+        ))
+        .unwrap();
+        let first: Vec<_> = song.patterns[1]
+            .tracks
+            .iter()
+            .map(|track| track.cells[0])
+            .collect();
+        let cut = Cell {
+            event: Some(Event::Cut),
+            ..Cell::default()
+        };
+        assert_eq!(
+            first,
+            [play("F-4"), play("A-4"), play("C-5"), cut, play("C-5")]
+        );
+    }
+
+    #[test]
     fn releases_a_channel_without_a_new_note() {
         for new_note in ["continue", "release", "fade"] {
             let sound = format!("new-note={new_note}");
@@ -1497,6 +1650,11 @@ mod tests {
                 "5:3: `strum` is not a way to play chords",
             ),
             ("i mode=channels", "x", "5:3: unknown track option `mode`"),
+            (
+                "i: chords=channels",
+                "x",
+                "5:4: write the option before the colon: `i chords=channels:`",
+            ),
             (
                 "i chords=channels ",
                 "x",
