@@ -3,16 +3,19 @@
 use std::path::PathBuf;
 
 pub const USAGE: &str = "\
-usage: modc SONG.modc [-o MODULE.it] [--watch [--play COMMAND]]
+usage: modc SONG.modc [-o MODULE.it] [--deny-warnings] [--watch [--play COMMAND]]
 
-  -o MODULE.it    write the module to this file
-  --watch         compile again after each change to the song or its samples
-  --play COMMAND  start COMMAND with the module after each compilation";
+  -o MODULE.it     write the module to this file
+  --deny-warnings  do not write the module if the song has warnings
+  --watch          compile again after each change to the song or its samples
+  --play COMMAND   start COMMAND with the module after each compilation";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Options {
     pub input: PathBuf,
     pub output: PathBuf,
+    /// A song with warnings does not compile.
+    pub deny_warnings: bool,
 }
 
 /// The command that plays a module. The path of the module is its last argument.
@@ -33,7 +36,8 @@ pub enum Command {
 }
 
 pub fn parse(args: &[String]) -> Result<Command, String> {
-    let (mut input, mut output, mut player, mut watch) = (None, None, None, false);
+    let (mut input, mut output, mut player) = (None, None, None);
+    let (mut watch, mut deny_warnings) = (false, false);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = || {
@@ -43,6 +47,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
             "--watch" => watch = true,
+            "--deny-warnings" => deny_warnings = true,
             "-o" => output = Some(PathBuf::from(value()?)),
             "--play" => player = Some(parse_player(value()?)?),
             other if other.starts_with('-') => {
@@ -65,7 +70,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             input.display()
         ));
     }
-    let options = Options { input, output };
+    let options = Options {
+        input,
+        output,
+        deny_warnings,
+    };
     match (watch, player) {
         (true, player) => Ok(Command::Watch { options, player }),
         (false, None) => Ok(Command::Build(options)),
@@ -97,17 +106,25 @@ mod tests {
         Options {
             input: input.into(),
             output: output.into(),
+            deny_warnings: false,
         }
     }
 
     #[test]
     fn parses_commands() {
-        let cases: [(&[&str], Command); 5] = [
+        let cases: [(&[&str], Command); 6] = [
             (&["a.modc", "--help"], Command::Help),
             (&["a.modc"], Command::Build(options("a.modc", "a.it"))),
             (
                 &["-o", "b.it", "a.modc"],
                 Command::Build(options("a.modc", "b.it")),
+            ),
+            (
+                &["--deny-warnings", "a.modc"],
+                Command::Build(Options {
+                    deny_warnings: true,
+                    ..options("a.modc", "a.it")
+                }),
             ),
             (
                 &["--watch", "a.modc"],

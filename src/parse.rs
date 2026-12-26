@@ -39,10 +39,11 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-#[derive(Debug, Clone, Copy)]
-struct Position {
-    line: usize,
-    column: usize,
+/// A position in the source text. The line and the column start at 1.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Position {
+    pub line: usize,
+    pub column: usize,
 }
 
 impl Position {
@@ -172,6 +173,7 @@ struct Row {
 /// One row of a track. A cell with a chord plays its root note.
 #[derive(Debug, Clone, Default)]
 struct Step {
+    at: Position,
     cell: Cell,
     chord: Option<Chord>,
     /// The volume of the sample, if the cell plays a note.
@@ -225,6 +227,8 @@ enum Block {
 struct Parser {
     header: Option<(String, u8, u8)>,
     samples: Vec<Sample>,
+    /// The position of each sample.
+    sample_places: Vec<Position>,
     instruments: Vec<Instrument>,
     phrases: Vec<Phrase>,
     patterns: Vec<OpenPattern>,
@@ -232,8 +236,20 @@ struct Parser {
     open: Option<Block>,
 }
 
+/// The positions of the parts of a [`Song`] in the source text.
+#[derive(Debug, Default)]
+pub struct Places {
+    /// The declaration of each sample.
+    pub samples: Vec<Position>,
+    /// The declaration of each pattern.
+    pub patterns: Vec<Position>,
+    /// Each cell, with the indexes of its pattern, its track and its row. An empty row that is
+    /// not in the source text has the default position.
+    pub cells: Vec<Vec<Vec<Position>>>,
+}
+
 /// Parses the source text of a song.
-pub fn parse(source: &str) -> Result<Song, Error> {
+pub fn parse(source: &str) -> Result<(Song, Places), Error> {
     let mut parser = Parser::default();
     for (index, line) in source.lines().enumerate() {
         let words = split_words(line, index + 1)?;
@@ -317,6 +333,7 @@ impl Parser {
             }
         }
         self.samples.push(sample);
+        self.sample_places.push(keyword.at);
         Ok(())
     }
 
@@ -653,7 +670,7 @@ impl Parser {
         Err(name.error(format!("the {kind} `{}` already exists", name.text)))
     }
 
-    fn finish(self, end: Position) -> Result<Song, Error> {
+    fn finish(self, end: Position) -> Result<(Song, Places), Error> {
         if let Some(open) = self.open {
             let (at, kind, name) = match open {
                 Block::Pattern(open) => (open.at, "pattern", open.name),
@@ -669,15 +686,22 @@ impl Parser {
         if self.order.is_empty() {
             return Err(end.error("the file has no `order` line. Add `order` and pattern names"));
         }
-        Ok(Song {
+        let places = Places {
+            samples: self.sample_places,
+            patterns: self.patterns.iter().map(|pattern| pattern.at).collect(),
+            cells: Vec::new(),
+        };
+        let (patterns, cells) = divide_tracks(self.patterns);
+        let song = Song {
             title,
             tempo,
             speed,
             samples: self.samples,
             instruments: self.instruments,
-            patterns: divide_tracks(self.patterns),
+            patterns,
             order: self.order,
-        })
+        };
+        Ok((song, Places { cells, ..places }))
     }
 }
 
@@ -987,7 +1011,9 @@ fn play_arpeggios(steps: &[Step]) -> Vec<Cell> {
 ///
 /// If a track has `chords=channels`, it has the same number of channels in each pattern. Thus a
 /// small chord can stop the notes of a large chord in the previous pattern.
-fn divide_tracks(patterns: Vec<OpenPattern>) -> Vec<Pattern> {
+///
+/// The second result is the position of each cell, with the same indexes as the patterns.
+fn divide_tracks(patterns: Vec<OpenPattern>) -> (Vec<Pattern>, Vec<Vec<Vec<Position>>>) {
     let channels = |source: Source, copy: usize| {
         patterns
             .iter()
@@ -1008,7 +1034,7 @@ fn divide_tracks(patterns: Vec<OpenPattern>) -> Vec<Pattern> {
     patterns
         .iter()
         .map(|pattern| {
-            let mut tracks = Vec::new();
+            let (mut tracks, mut places) = (Vec::new(), Vec::new());
             for (index, track) in pattern.tracks.iter().enumerate() {
                 let source = track.source;
                 let earlier = &pattern.tracks[..index];
@@ -1022,16 +1048,19 @@ fn divide_tracks(patterns: Vec<OpenPattern>) -> Vec<Pattern> {
                         Some(ChordMode::Arpeggio) => vec![play_arpeggios(steps)],
                         None => vec![steps.iter().map(|step| step.cell).collect()],
                     };
+                    let at: Vec<Position> = steps.iter().map(|step| step.at).collect();
+                    places.extend(std::iter::repeat_n(at, cells.len()));
                     tracks.extend(cells.into_iter().map(|cells| Track { source, cells }));
                 }
             }
-            Pattern {
+            let pattern = Pattern {
                 name: pattern.name.clone(),
                 rows: pattern.rows,
                 tracks,
-            }
+            };
+            (pattern, places)
         })
-        .collect()
+        .unzip()
 }
 
 /// Makes the cells of each channel. `stop` ends the previous note of a channel if the new chord
@@ -1169,6 +1198,7 @@ fn play_row(word: Word, row: Row, sound: Sound) -> Result<Step, Error> {
         _ => None,
     };
     Ok(Step {
+        at: word.at,
         cell: Cell {
             event,
             volume: row.volume.or(volume),
@@ -1509,6 +1539,11 @@ fn split_words(line: &str, number: usize) -> Result<Vec<Word<'_>>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Parses a song without the positions of its parts.
+    fn parse(source: &str) -> Result<Song, Error> {
+        super::parse(source).map(|(song, _)| song)
+    }
 
     fn cells(track: &str) -> Result<Vec<Cell>, Error> {
         let source = format!(

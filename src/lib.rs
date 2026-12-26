@@ -2,6 +2,7 @@
 
 #![warn(missing_docs)]
 
+mod check;
 mod chord;
 mod effect;
 mod it;
@@ -78,6 +79,24 @@ impl std::error::Error for Error {
     }
 }
 
+/// A probable mistake in a song. The line and the column start at 1.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Warning {
+    /// The line of the mistake.
+    pub line: usize,
+    /// The column of the mistake, in characters.
+    pub column: usize,
+    /// The cause and the correction.
+    pub reason: String,
+}
+
+impl fmt::Display for Warning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}: warning: {}", self.line, self.column, self.reason)
+    }
+}
+
 impl From<parse::Error> for Error {
     fn from(error: parse::Error) -> Error {
         Error::Syntax {
@@ -98,7 +117,7 @@ impl From<it::Error> for Error {
 
 /// Compiles source text to an IT module. Sample paths are relative to `directory`.
 pub fn compile(source: &str, directory: &Path) -> Result<Vec<u8>, Error> {
-    let song = parse::parse(source)?;
+    let (song, _) = parse::parse(source)?;
     let audio = song
         .samples
         .iter()
@@ -107,11 +126,26 @@ pub fn compile(source: &str, directory: &Path) -> Result<Vec<u8>, Error> {
     Ok(it::write(&song, &audio)?)
 }
 
+/// Finds probable mistakes in a song that compiles, in the order of the source text.
+///
+/// This function does not read the sample files.
+pub fn warnings(source: &str) -> Result<Vec<Warning>, Error> {
+    let (song, places) = parse::parse(source)?;
+    Ok(check::check(&song, &places)
+        .into_iter()
+        .map(|warning| Warning {
+            line: warning.at.line,
+            column: warning.at.column,
+            reason: warning.reason,
+        })
+        .collect())
+}
+
 /// Gives the path of each sample file that a song uses, in the order of the declarations.
 ///
 /// The paths include `directory`. This function does not read the files.
 pub fn sample_paths(source: &str, directory: &Path) -> Result<Vec<PathBuf>, Error> {
-    let song = parse::parse(source)?;
+    let (song, _) = parse::parse(source)?;
     Ok(song
         .samples
         .iter()

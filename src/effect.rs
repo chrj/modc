@@ -110,6 +110,11 @@ impl Effect {
         text.contains('(') || find(text).is_some()
     }
 
+    /// The letter, from `A` to `Z`.
+    pub fn letter(self) -> char {
+        char::from(self.command + b'A' - 1)
+    }
+
     pub fn command(self) -> u8 {
         self.command
     }

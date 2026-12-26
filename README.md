@@ -26,7 +26,25 @@ ffplay examples/winter.it
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 
-Usage: `modc SONG.modc [-o MODULE.it] [--watch [--play COMMAND]]`
+Usage: `modc SONG.modc [-o MODULE.it] [--deny-warnings] [--watch [--play COMMAND]]`
+
+## Warnings
+
+modc shows a warning for a probable mistake, with its line and column. It writes the module in spite of the warning.
+
+```text
+song.modc:4:9: warning: the note `C-3` continues after the end of the song. Stop it with `^^`
+```
+
+| Condition | Result in the module |
+|---|---|
+| No track uses a sample. | The module contains the data of the sample. |
+| The `order` line does not contain a pattern. | The pattern does not play. |
+| A note of a sample with a loop has no end before the end of the song. | The note continues, for example when the player repeats the song. |
+
+A note has an end if `^^` or `==` stops it, if its volume decreases to 0, or if the envelope or the fade-out of its instrument ends it. There is no warning for a note if the song goes back to a previous entry of the order with `jump(1)`.
+
+With `--deny-warnings`, modc shows the warnings and stops with an error. It does not write the module. Use this option in CI.
 
 ## Watch mode
 
