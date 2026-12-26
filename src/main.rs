@@ -36,7 +36,11 @@ fn compile(options: &Options) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
     let directory = input.parent().unwrap_or(Path::new(""));
     let describe = |error| match error {
-        error @ modc::Error::Syntax { .. } => format!("{}:{error}", input.display()),
+        modc::Error::Syntax { .. } => modc::syntax_errors(&source)
+            .iter()
+            .map(|error| format!("{}:{error}", input.display()))
+            .collect::<Vec<_>>()
+            .join("\n"),
         error => format!("{}: {error}", input.display()),
     };
     let module = modc::compile(&source, directory).map_err(describe)?;

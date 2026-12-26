@@ -20,6 +20,8 @@ const DEFAULT_FADE: u16 = 256;
 const INSTRUMENT_USAGE: &str = "write `instrument name sample`, with the name of a sample";
 const COLON_USAGE: &str =
     "write a colon after the last option of the track: `lead chords=channels: C-5maj`";
+/// The words that start a declaration.
+const KEYWORDS: [&str; 6] = ["song", "sample", "instrument", "phrase", "pattern", "order"];
 const MAX_POINTS: usize = 25;
 const MAX_TICK: u16 = 9999;
 
@@ -38,6 +40,22 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// All the syntax errors of a song, in the order of the source text. There is one or more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Errors {
+    pub first: Error,
+    pub others: Vec<Error>,
+}
+
+impl From<Error> for Errors {
+    fn from(first: Error) -> Errors {
+        Errors {
+            first,
+            others: Vec::new(),
+        }
+    }
+}
 
 /// A position in the source text. The line and the column start at 1.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -195,7 +213,10 @@ struct Phrase {
 struct OpenPhrase {
     at: Position,
     name: String,
-    rows: Rows<Row>,
+    /// The first line has an error, so the phrase cannot be used.
+    bad_header: bool,
+    /// `None` after an error. The parser then ignores the other cells.
+    rows: Option<Rows<Row>>,
 }
 
 struct OpenTrack {
@@ -212,15 +233,33 @@ struct OpenTrack {
 struct OpenPattern {
     at: Position,
     name: String,
+    /// The first line has an error, so the pattern cannot be used and `rows` is not known.
+    bad_header: bool,
     rows: usize,
     tracks: Vec<OpenTrack>,
-    current: Option<OpenTrack>,
+    current: Current,
+}
+
+/// The track that the next cells belong to.
+enum Current {
+    /// The pattern has no track at this time.
+    None,
+    Track(OpenTrack),
+    /// A track with a sound that is not known. The parser can examine only the syntax.
+    Unknown {
+        at: Position,
+        rows: Rows<Row>,
+    },
+    /// A track with an error. The parser ignores the cells until the next track.
+    Skip,
 }
 
 /// A declaration that continues until a line with `}`.
 enum Block {
     Pattern(OpenPattern),
     Phrase(OpenPhrase),
+    /// Lines after an unknown declaration. The parser ignores them.
+    Unknown,
 }
 
 #[derive(Default)]
@@ -234,6 +273,13 @@ struct Parser {
     patterns: Vec<OpenPattern>,
     order: Vec<usize>,
     open: Option<Block>,
+    errors: Vec<Error>,
+    /// The names that already caused an error. To use such a name is not a new error.
+    broken: Vec<String>,
+    /// The file has a `song` line, also if the line has an error.
+    has_song: bool,
+    /// The file has an `order` line, also if the line has an error.
+    has_order: bool,
 }
 
 /// The positions of the parts of a [`Song`] in the source text.
@@ -249,17 +295,19 @@ pub struct Places {
 }
 
 /// Parses the source text of a song.
-pub fn parse(source: &str) -> Result<(Song, Places), Error> {
+///
+/// After an error, the parser continues at the next track or declaration.
+pub fn parse(source: &str) -> Result<(Song, Places), Errors> {
     let mut parser = Parser::default();
     for (index, line) in source.lines().enumerate() {
-        let words = split_words(line, index + 1)?;
-        let Some((first, rest)) = words.split_first() else {
-            continue;
-        };
-        match parser.open.take() {
-            Some(Block::Pattern(open)) => parser.pattern_line(open, *first, rest)?,
-            Some(Block::Phrase(open)) => parser.phrase_line(open, *first, rest)?,
-            None => parser.declaration(*first, rest)?,
+        let (words, error) = split_words(line, index + 1);
+        if let Some((first, rest)) = words.split_first() {
+            parser.line(*first, rest);
+        }
+        if let Some(error) = error {
+            // The text without a closing quote can cause more errors on its line.
+            parser.errors.retain(|other| other.line != error.line);
+            parser.errors.push(error);
         }
     }
     parser.finish(Position {
@@ -269,8 +317,43 @@ pub fn parse(source: &str) -> Result<(Song, Places), Error> {
 }
 
 impl Parser {
-    fn declaration(&mut self, keyword: Word, rest: &[Word]) -> Result<(), Error> {
-        match keyword.text {
+    fn line(&mut self, first: Word, rest: &[Word]) {
+        let Some(block) = self.open.take() else {
+            return self.declaration(first, rest);
+        };
+        if self.starts_declaration(first, rest) {
+            self.abandon_block(block);
+            return self.declaration(first, rest);
+        }
+        if first.text == "}" {
+            self.close_block(block);
+            return self.after_block(rest);
+        }
+        self.open = Some(match block {
+            Block::Pattern(open) => Block::Pattern(self.pattern_line(open, first, rest)),
+            Block::Phrase(open) => Block::Phrase(self.phrase_line(open, first, rest)),
+            Block::Unknown => {
+                self.break_name(rest);
+                Block::Unknown
+            }
+        });
+    }
+
+    /// Tells if a line in a block is a declaration. A phrase or a sound can also have the name of
+    /// a keyword.
+    fn starts_declaration(&self, first: Word, rest: &[Word]) -> bool {
+        KEYWORDS.contains(&first.text)
+            && !self.phrases.iter().any(|phrase| phrase.name == first.text)
+            && rest
+                .first()
+                .and_then(|word| track_option(word.text))
+                .is_none()
+    }
+
+    fn declaration(&mut self, keyword: Word, rest: &[Word]) {
+        self.has_song |= keyword.text == "song";
+        self.has_order |= keyword.text == "order";
+        let result = match keyword.text {
             "song" => self.song(keyword, rest),
             "sample" => self.sample(keyword, rest),
             "instrument" => self.instrument(keyword, rest),
@@ -280,6 +363,135 @@ impl Parser {
             other => Err(keyword.error(format!(
                 "unknown declaration `{other}`. Use `song`, `sample`, `instrument`, `phrase`, `pattern` or `order`"
             ))),
+        };
+        let Err(error) = result else {
+            return;
+        };
+        self.errors.push(error);
+        self.break_name(rest);
+        let name = rest.first().map_or("", |word| word.text).to_string();
+        match keyword.text {
+            "pattern" => {
+                self.open = Some(Block::Pattern(OpenPattern {
+                    at: keyword.at,
+                    name,
+                    bad_header: true,
+                    rows: MAX_ROWS,
+                    tracks: Vec::new(),
+                    current: Current::None,
+                }));
+            }
+            "phrase" => {
+                self.open = Some(Block::Phrase(OpenPhrase {
+                    at: keyword.at,
+                    name,
+                    bad_header: true,
+                    rows: Some(Rows::new()),
+                }));
+            }
+            "song" | "sample" | "instrument" | "order" => {}
+            _ => {
+                // The unknown word can be a wrong `song` or `order`.
+                self.has_song = true;
+                self.has_order = true;
+                if starts_unknown_block(keyword, rest) {
+                    self.open = Some(Block::Unknown);
+                }
+            }
+        }
+    }
+
+    /// Prevents more errors for the name in a declaration with an error.
+    fn break_name(&mut self, rest: &[Word]) {
+        self.broken
+            .extend(rest.first().map(|word| word.text.to_string()));
+    }
+
+    /// Reports an error in a cell. If the cell looks like a phrase that is not declared, only its
+    /// first use is an error.
+    fn cell_error(&mut self, word: Word, error: Error) {
+        let text = word.text.split('*').next().unwrap_or_default();
+        let name = split_transposition(text).map_or(text, |(name, ..)| name);
+        let starts_with_note = text.get(..3).and_then(Note::parse).is_some();
+        // One letter is probably a note with an error, such as `H-3`.
+        if name.len() > 1 && !starts_with_note && !is_cell(word, text) {
+            self.broken.push(name.to_string());
+        }
+        self.errors.push(error);
+    }
+
+    fn is_broken(&self, name: &str) -> bool {
+        self.broken.iter().any(|broken| broken == name)
+    }
+
+    /// Tells if a cell is a phrase with an error. The number of its rows is not known.
+    fn is_broken_phrase(&self, word: Word) -> bool {
+        let text = word.text.split(['*', ':', '/']).next().unwrap_or_default();
+        let name = match split_transposition(text) {
+            Some((name, ..)) if self.is_broken(name) => name,
+            _ => text,
+        };
+        self.is_broken(name)
+            && !is_cell(word, text)
+            && !self.phrases.iter().any(|phrase| phrase.name == name)
+    }
+
+    fn close_block(&mut self, block: Block) {
+        match block {
+            Block::Pattern(mut open) => {
+                self.close_track(&mut open);
+                self.close_pattern(open);
+            }
+            Block::Phrase(open) => {
+                let name = open.name.clone();
+                match open.close() {
+                    Ok(Some(phrase)) => self.phrases.push(phrase),
+                    Ok(None) => self.broken.push(name),
+                    Err(error) => {
+                        self.errors.push(error);
+                        self.broken.push(name);
+                    }
+                }
+            }
+            Block::Unknown => {}
+        }
+    }
+
+    /// Closes a block that has no `}`. Its last track or phrase is possibly not complete.
+    fn abandon_block(&mut self, block: Block) {
+        let (at, kind, name, bad_header) = match &block {
+            Block::Pattern(open) => (open.at, "pattern", &open.name, open.bad_header),
+            Block::Phrase(open) => (open.at, "phrase", &open.name, open.bad_header),
+            Block::Unknown => return,
+        };
+        // If the first line has an error, it is possibly not the start of a block.
+        if !bad_header {
+            self.errors.push(at.error(format!(
+                "the {kind} `{name}` has no end. Add a line with `}}`"
+            )));
+        }
+        match block {
+            Block::Pattern(open) => self.close_pattern(open),
+            Block::Phrase(open) => self.broken.push(open.name),
+            Block::Unknown => {}
+        }
+    }
+
+    fn close_pattern(&mut self, open: OpenPattern) {
+        if !open.bad_header {
+            self.patterns.push(open);
+        }
+    }
+
+    /// Examines the words after a `}`. If they are a declaration, it is not lost.
+    fn after_block(&mut self, rest: &[Word]) {
+        let Some((extra, words)) = rest.split_first() else {
+            return;
+        };
+        self.errors
+            .push(extra.error("a line with `}` must contain nothing else"));
+        if KEYWORDS.contains(&extra.text) {
+            self.declaration(*extra, words);
         }
     }
 
@@ -351,9 +563,16 @@ impl Parser {
             return Err(keyword.error(INSTRUMENT_USAGE));
         }
         self.check_new_sound(*name)?;
+        let has_broken_sample = samples.iter().any(|word| {
+            let sample = word.text.split(':').next().unwrap_or_default();
+            self.is_broken(sample) && self.source(sample).is_none()
+        });
         let mut zones: Vec<Zone> = Vec::new();
-        for word in samples {
-            let zone = self.zone(*word, samples.len() == 1)?;
+        for word in samples.iter().filter(|_| !has_broken_sample) {
+            let zone = self.zone(*word, samples.len() == 1).inspect_err(|_| {
+                let sample = word.text.split(':').next().unwrap_or_default();
+                self.broken.push(sample.to_string());
+            })?;
             if let Some(other) = zones
                 .iter()
                 .find(|other| zone.low <= other.high && other.low <= zone.high)
@@ -413,7 +632,11 @@ impl Parser {
                 }
             }
         }
-        self.instruments.push(instrument);
+        if has_broken_sample {
+            self.broken.push(instrument.name);
+        } else {
+            self.instruments.push(instrument);
+        }
         Ok(())
     }
 
@@ -492,38 +715,27 @@ impl Parser {
         self.open = Some(Block::Phrase(OpenPhrase {
             at: keyword.at,
             name: name.text.to_string(),
-            rows: Rows::new(),
+            bad_header: false,
+            rows: Some(Rows::new()),
         }));
         Ok(())
     }
 
-    fn phrase_line(
-        &mut self,
-        mut open: OpenPhrase,
-        first: Word,
-        rest: &[Word],
-    ) -> Result<(), Error> {
-        if first.text != "}" {
-            for word in std::iter::once(&first).chain(rest) {
-                open.rows
-                    .add(*word, |text| read_rows(*word, text, &self.phrases))?;
+    fn phrase_line(&mut self, mut open: OpenPhrase, first: Word, rest: &[Word]) -> OpenPhrase {
+        for word in std::iter::once(&first).chain(rest) {
+            let Some(rows) = &mut open.rows else {
+                break;
+            };
+            if self.is_broken_phrase(*word) {
+                open.rows = None;
+                break;
             }
-            self.open = Some(Block::Phrase(open));
-            return Ok(());
+            if let Err(error) = rows.add(*word, |text| read_rows(*word, text, &self.phrases)) {
+                self.cell_error(*word, error);
+                open.rows = None;
+            }
         }
-        check_block_end(rest)?;
-        open.rows.check_groups()?;
-        if open.rows.items.is_empty() {
-            return Err(open.at.error(format!(
-                "the phrase `{}` has no rows. Add cells: `C-5 . . .`",
-                open.name
-            )));
-        }
-        self.phrases.push(Phrase {
-            name: open.name,
-            rows: open.rows.items,
-        });
-        Ok(())
+        open
     }
 
     fn pattern(&mut self, keyword: Word, rest: &[Word]) -> Result<(), Error> {
@@ -553,31 +765,45 @@ impl Parser {
         self.open = Some(Block::Pattern(OpenPattern {
             at: keyword.at,
             name: name.text.to_string(),
+            bad_header: false,
             rows,
             tracks: Vec::new(),
-            current: None,
+            current: Current::None,
         }));
         Ok(())
     }
 
-    fn pattern_line(
-        &mut self,
-        mut open: OpenPattern,
-        first: Word,
-        rest: &[Word],
-    ) -> Result<(), Error> {
-        if first.text == "}" {
-            check_block_end(rest)?;
-            open.close_track()?;
-            self.patterns.push(open);
-            return Ok(());
+    fn pattern_line(&mut self, mut open: OpenPattern, first: Word, rest: &[Word]) -> OpenPattern {
+        let (header, cells) = match split_header(first, rest, open.rows) {
+            Ok(parts) => parts,
+            Err(error) => {
+                self.close_track(&mut open);
+                self.errors.push(error);
+                open.current = Current::Skip;
+                return open;
+            }
+        };
+        let first_cell = header.is_none().then_some(&first);
+        if let Some(header) = header {
+            self.close_track(&mut open);
+            open.current = self.open_track(first, header);
         }
+        for word in first_cell.into_iter().chain(cells) {
+            if self.is_broken_phrase(*word) {
+                open.current = Current::Skip;
+            }
+            if let Err(error) = self.add_cell(&mut open.current, *word) {
+                self.cell_error(*word, error);
+                open.current = Current::Skip;
+            }
+        }
+        open
+    }
 
-        let (header, cells) = split_header(first, rest, open.rows)?;
-        if let Some(Header { name, chords, echo }) = header {
-            open.close_track()?;
-            let source = self.find_source(first, name)?;
-            open.current = Some(OpenTrack {
+    fn open_track(&mut self, first: Word, header: Header) -> Current {
+        let Header { name, chords, echo } = header;
+        if let Some(source) = self.source(name) {
+            return Current::Track(OpenTrack {
                 source,
                 at: first.at,
                 chords,
@@ -586,23 +812,47 @@ impl Parser {
                 steps: Rows::new(),
             });
         }
-        let Some(track) = open.current.as_mut() else {
-            return Err(first.error(
-                "start the track with the name of a sample or an instrument: `kick: x...`",
-            ));
-        };
-        let sound = match track.source {
-            Source::Sample(index) => Sound::Sample(&self.samples[index]),
-            Source::Instrument(index) => Sound::Instrument(&self.instruments[index], &self.samples),
-        };
-        if header.is_none() {
-            track.add(first, sound, &self.phrases)?;
+        if !self.is_broken(name) {
+            self.errors.push(first.error(format!(
+                "unknown sample or instrument `{name}`. Declare it before the pattern"
+            )));
+            self.broken.push(name.to_string());
         }
-        for word in cells {
-            track.add(*word, sound, &self.phrases)?;
+        Current::Unknown {
+            at: first.at,
+            rows: Rows::new(),
         }
-        self.open = Some(Block::Pattern(open));
-        Ok(())
+    }
+
+    fn add_cell(&self, current: &mut Current, word: Word) -> Result<(), Error> {
+        match current {
+            Current::None => Err(word
+                .error("start the track with the name of a sample or an instrument: `kick: x...`")),
+            Current::Track(track) => {
+                let sound = match track.source {
+                    Source::Sample(index) => Sound::Sample(&self.samples[index]),
+                    Source::Instrument(index) => {
+                        Sound::Instrument(&self.instruments[index], &self.samples)
+                    }
+                };
+                track.add(word, sound, &self.phrases)
+            }
+            Current::Unknown { rows, .. } => {
+                rows.add(word, |text| read_rows(word, text, &self.phrases))
+            }
+            Current::Skip => Ok(()),
+        }
+    }
+
+    fn close_track(&mut self, open: &mut OpenPattern) {
+        let result = match std::mem::replace(&mut open.current, Current::None) {
+            Current::Track(track) => open
+                .check_rows(track.at, &track.steps)
+                .map(|()| open.tracks.push(track)),
+            Current::Unknown { at, rows } => open.check_rows(at, &rows),
+            Current::None | Current::Skip => Ok(()),
+        };
+        self.errors.extend(result.err());
     }
 
     /// The event that stops a note in the way that is nearest to the `new-note` option.
@@ -620,16 +870,26 @@ impl Parser {
             return Err(keyword.error("the order is empty. Write `order verse*2 chorus`"));
         }
         for word in rest {
-            let (name, count) = word.repeat(MAX_ORDER)?;
-            let index = self
+            let (name, count) = match word.repeat(MAX_ORDER) {
+                Ok(parts) => parts,
+                Err(error) => {
+                    self.errors.push(error);
+                    continue;
+                }
+            };
+            let pattern = self
                 .patterns
                 .iter()
-                .position(|pattern| pattern.name == name)
-                .ok_or_else(|| {
-                    word.error(format!(
+                .position(|pattern| pattern.name == name);
+            let Some(index) = pattern else {
+                if !self.is_broken(name) {
+                    self.errors.push(word.error(format!(
                         "unknown pattern `{name}`. Declare it before the `order` line"
-                    ))
-                })?;
+                    )));
+                    self.broken.push(name.to_string());
+                }
+                continue;
+            };
             if self.order.len() + count > MAX_ORDER {
                 return Err(word.error(format!(
                     "the order has more than {MAX_ORDER} entries. Use fewer or longer patterns"
@@ -652,14 +912,6 @@ impl Parser {
             .or(instrument.map(Source::Instrument))
     }
 
-    fn find_source(&self, word: Word, name: &str) -> Result<Source, Error> {
-        self.source(name).ok_or_else(|| {
-            word.error(format!(
-                "unknown sample or instrument `{name}`. Declare it before the pattern"
-            ))
-        })
-    }
-
     fn check_new_sound(&self, name: Word) -> Result<(), Error> {
         check_name(name)?;
         let kind = match self.source(name.text) {
@@ -670,22 +922,30 @@ impl Parser {
         Err(name.error(format!("the {kind} `{}` already exists", name.text)))
     }
 
-    fn finish(self, end: Position) -> Result<(Song, Places), Error> {
-        if let Some(open) = self.open {
-            let (at, kind, name) = match open {
-                Block::Pattern(open) => (open.at, "pattern", open.name),
-                Block::Phrase(open) => (open.at, "phrase", open.name),
-            };
-            return Err(at.error(format!(
-                "the {kind} `{name}` has no end. Add a line with `}}`"
-            )));
+    fn finish(mut self, end: Position) -> Result<(Song, Places), Errors> {
+        if let Some(block) = self.open.take() {
+            self.abandon_block(block);
+        }
+        self.errors.sort_by_key(|error| (error.line, error.column));
+        let no_song = end.error("the file has no `song` line. Add `song \"Title\"`");
+        if !self.has_song {
+            self.errors.push(no_song.clone());
+        }
+        if !self.has_order {
+            self.errors
+                .push(end.error("the file has no `order` line. Add `order` and pattern names"));
+        }
+        let mut errors = self.errors.into_iter();
+        if let Some(first) = errors.next() {
+            return Err(Errors {
+                first,
+                others: errors.collect(),
+            });
         }
         let Some((title, tempo, speed)) = self.header else {
-            return Err(end.error("the file has no `song` line. Add `song \"Title\"`"));
+            return Err(no_song.into());
         };
-        if self.order.is_empty() {
-            return Err(end.error("the file has no `order` line. Add `order` and pattern names"));
-        }
+
         let places = Places {
             samples: self.sample_places,
             patterns: self.patterns.iter().map(|pattern| pattern.at).collect(),
@@ -706,21 +966,40 @@ impl Parser {
 }
 
 impl OpenPattern {
-    fn close_track(&mut self) -> Result<(), Error> {
-        let Some(track) = self.current.take() else {
+    fn check_rows<T: Clone>(&self, at: Position, rows: &Rows<T>) -> Result<(), Error> {
+        rows.check_groups()?;
+        if self.bad_header || rows.items.len() == self.rows {
             return Ok(());
+        }
+        Err(at.error(format!(
+            "the track has {} rows, but the pattern `{}` has {}",
+            rows.items.len(),
+            self.name,
+            self.rows
+        )))
+    }
+}
+
+impl OpenPhrase {
+    /// Gives `None` if the phrase has an error that is already known.
+    fn close(self) -> Result<Option<Phrase>, Error> {
+        let Some(rows) = self.rows else {
+            return Ok(None);
         };
-        track.steps.check_groups()?;
-        if track.steps.items.len() != self.rows {
-            return Err(track.at.error(format!(
-                "the track has {} rows, but the pattern `{}` has {}",
-                track.steps.items.len(),
-                self.name,
-                self.rows
+        rows.check_groups()?;
+        if self.bad_header {
+            return Ok(None);
+        }
+        if rows.items.is_empty() {
+            return Err(self.at.error(format!(
+                "the phrase `{}` has no rows. Add cells: `C-5 . . .`",
+                self.name
             )));
         }
-        self.tracks.push(track);
-        Ok(())
+        Ok(Some(Phrase {
+            name: self.name,
+            rows: rows.items,
+        }))
     }
 }
 
@@ -1271,6 +1550,14 @@ fn split_transposition(text: &str) -> Option<(&str, bool, &str)> {
     valid.then(|| (name, text[name.len()..].starts_with('-'), digits))
 }
 
+/// Tells if the lines after an unknown declaration are also unknown: if it opens a block, or if it
+/// is a line of a pattern. A different word is probably a keyword with an error on one line.
+fn starts_unknown_block(keyword: Word, rest: &[Word]) -> bool {
+    rest.last().is_some_and(|word| word.text == "{")
+        || !keyword.text.chars().all(char::is_alphabetic)
+        || is_cell(keyword, keyword.text)
+}
+
 /// Tells if the text is a cell, or a named effect with incorrect parameters.
 fn is_cell(word: Word, text: &str) -> bool {
     Effect::is_named(text) || parse_rows(word, text).is_ok()
@@ -1469,13 +1756,6 @@ fn parse_new_note(word: Word, text: &str) -> Result<NewNote, Error> {
     }
 }
 
-fn check_block_end(rest: &[Word]) -> Result<(), Error> {
-    match rest.first() {
-        Some(extra) => Err(extra.error("a line with `}` must contain nothing else")),
-        None => Ok(()),
-    }
-}
-
 fn check_name(word: Word) -> Result<(), Error> {
     let valid = word
         .text
@@ -1494,7 +1774,9 @@ fn check_name(word: Word) -> Result<(), Error> {
 ///
 /// Quoted text is one word and keeps its quotes. A `[` is a word of its own, and
 /// a `]` starts a new word, thus `[x...]*4` becomes `[`, `x...` and `]*4`.
-fn split_words(line: &str, number: usize) -> Result<Vec<Word<'_>>, Error> {
+///
+/// If a text has no closing quote, there is an error, and the text is the last word.
+fn split_words(line: &str, number: usize) -> (Vec<Word<'_>>, Option<Error>) {
     let mut words = Vec::new();
     let mut start = None;
     let mut quoted = false;
@@ -1516,7 +1798,7 @@ fn split_words(line: &str, number: usize) -> Result<Vec<Word<'_>>, Error> {
             words.extend(start.take().map(|from| word(from, index)));
         }
         if comment {
-            return Ok(words);
+            return (words, None);
         }
         match c {
             '[' => words.push(word(index, index + 1)),
@@ -1527,22 +1809,23 @@ fn split_words(line: &str, number: usize) -> Result<Vec<Word<'_>>, Error> {
             }
         }
     }
-    if let Some(from) = start {
-        if quoted {
-            return Err(word(from, line.len()).error("the text has no closing quote"));
-        }
-        words.push(word(from, line.len()));
-    }
-    Ok(words)
+    let last = start.map(|from| word(from, line.len()));
+    words.extend(last);
+    let error = last
+        .filter(|_| quoted)
+        .map(|word| word.error("the text has no closing quote"));
+    (words, error)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Parses a song without the positions of its parts.
+    /// Parses a song without the positions of its parts. Gives only the first error.
     fn parse(source: &str) -> Result<Song, Error> {
-        super::parse(source).map(|(song, _)| song)
+        super::parse(source)
+            .map(|(song, _)| song)
+            .map_err(|errors| errors.first)
     }
 
     fn cells(track: &str) -> Result<Vec<Cell>, Error> {
@@ -2407,9 +2690,9 @@ mod tests {
             ("instrument a b", "1:14: unknown sample `b`"),
             ("pattern p rows=16 {", "1:11: `16` is not a whole number"),
             ("pattern p {", "1:1: the pattern `p` has no end"),
-            ("pattern p {\nx...", "2:1: start the track"),
+            ("pattern p {\nx...\n}", "2:1: start the track"),
             (
-                "pattern p {\nkick: x",
+                "pattern p {\nkick: x\n}",
                 "2:1: unknown sample or instrument `kick`",
             ),
             ("order p", "1:7: unknown pattern `p`"),
@@ -2418,5 +2701,166 @@ mod tests {
             let error = parse(source).unwrap_err().to_string();
             assert!(error.starts_with(expected), "{source:?}: {error}");
         }
+    }
+
+    /// Gives the position and the start of the reason of each error.
+    fn all_errors(source: &str) -> Vec<String> {
+        let errors = super::parse(source).unwrap_err();
+        std::iter::once(errors.first)
+            .chain(errors.others)
+            .map(|error| error.to_string())
+            .collect()
+    }
+
+    #[track_caller]
+    fn assert_errors(source: &str, expected: &[&str]) {
+        let errors = all_errors(source);
+        let equal = errors.len() == expected.len()
+            && errors
+                .iter()
+                .zip(expected)
+                .all(|(e, start)| e.starts_with(start));
+        assert!(equal, "{source}\nexpected {expected:#?}\nfound {errors:#?}");
+    }
+
+    #[test]
+    fn reports_the_errors_of_each_track_and_declaration() {
+        let source = concat!(
+            "song \"T\" tempo=1\n",
+            "sample a \"a\" volume=99\n",
+            "sample b \"b\"\n",
+            "phrase riff {\n",
+            "H-3 H-4\n",
+            "H-5\n",
+            "}\n",
+            "pattern p rows=32 {\n",
+            "b: x\n",
+            "b: H-1 H-2 .*31\n",
+            "   H-3\n",
+            "b mode=1: x\n",
+            "   H-4\n",
+            "b: [x .*31\n",
+            "}\n",
+            "order p q*0 r",
+        );
+        assert_errors(
+            source,
+            &[
+                "1:10: `1` is not a whole number from 32",
+                "2:14: `99` is not a whole number",
+                "5:1: unknown cell `H-3`",
+                "9:1: the track has 1 rows",
+                "10:4: unknown cell `H-1`",
+                "12:3: unknown track option `mode`",
+                "14:4: this `[` has no `]`",
+                "16:9: `0` is not a whole number",
+                "16:13: unknown pattern `r`",
+            ],
+        );
+    }
+
+    #[test]
+    fn reports_one_error_for_one_mistake() {
+        let track =
+            "pattern p rows=32 {\ns: x .*31\n}\npattern q rows=32 {\ns: x .*31\n}\norder p q";
+        let song = |declarations: &str| format!("song \"T\"\n{declarations}\n{track}");
+        let cases = [
+            // A sound with an error.
+            (song("sample s \"s\" root=H-3"), "2:14: `H-3` is not a note"),
+            (song("sample s \"s"), "2:10: the text has no closing quote"),
+            (song("sample s"), "2:1: write `sample name"),
+            (song("smaple s \"s\""), "2:1: unknown declaration `smaple`"),
+            (
+                song("sample a \"a\" pan=x\ninstrument b a\ninstrument s b:..C-4 a:C#4.."),
+                "2:14: `x` is not a whole number",
+            ),
+            (song("instrument s a"), "2:14: unknown sample `a`"),
+            (song(""), "4:1: unknown sample or instrument `s`"),
+            (
+                song("instrument a t\ninstrument s t"),
+                "2:14: unknown sample `t`",
+            ),
+            // A phrase without a declaration.
+            (
+                song("sample s \"s\"").replace("x .*31", "riff riff+2"),
+                "4:4: unknown cell `riff`",
+            ),
+            // A block with an error in its first line.
+            (
+                song("sample s \"s\"").replace("p rows=32", "p rows=9"),
+                "3:11: `9` is not a whole number",
+            ),
+            (
+                song("sample s \"s\"").replace("p rows=32 {", "p rows=32"),
+                "3:11: the `pattern` line must end with `{`",
+            ),
+            (
+                song("sample s \"s\"").replace("pattern p", "patern p"),
+                "3:1: unknown declaration `patern`",
+            ),
+            // A block without an end, or with two ends.
+            (
+                song("sample s \"s\"").replacen("}\n", "", 1),
+                "3:1: the pattern `p` has no end",
+            ),
+            (
+                song("sample s \"s\"").replacen("s: x", "}\ns: x", 1),
+                "5:1: unknown declaration `s:`",
+            ),
+            (
+                song("sample s \"s\"").replace("}\norder", "} order"),
+                "8:3: a line with `}` must contain nothing else",
+            ),
+            // A line that must be in the file, but with an error.
+            (
+                song("sample s \"s\"").replace("song \"T\"", "song T"),
+                "1:6: expected text in quotes",
+            ),
+            (
+                song("sample s \"s\"").replace("order p q", "order z"),
+                "9:7: unknown pattern `z`",
+            ),
+            (
+                song("sample s \"s\"").replace("order", "oder"),
+                "9:1: unknown declaration `oder`",
+            ),
+            // Tracks without a name.
+            (
+                song("sample s \"s\"").replacen("s: x .*31", "x .*15\n.*16", 1),
+                "4:1: start the track",
+            ),
+            // A phrase with an error, that a different phrase and a track use.
+            (
+                song("sample s \"s\"\nphrase a {\nH-3\n}\nphrase b {\na+2\n}")
+                    .replace("x .*31", "b-1*2 .*30"),
+                "4:1: unknown cell `H-3`",
+            ),
+            (
+                song("sample s \"s\"\nphrase a-2 {\nC-5\n}").replace("x .*31", "a-2 .*31"),
+                "3:8: the end of `a-2` is also a transposition",
+            ),
+        ];
+        for (source, expected) in cases {
+            assert_errors(&source, &[expected]);
+        }
+    }
+
+    #[test]
+    fn examines_the_cells_of_a_track_with_an_unknown_sound() {
+        let song = "song \"T\"\npattern p rows=32 {\ns: x C-5maj == .*29\ns: H-3\ns: x\n}\norder p";
+        assert_errors(
+            song,
+            &[
+                "3:1: unknown sample or instrument `s`",
+                "4:4: unknown cell `H-3`",
+                "5:1: the track has 1 rows",
+            ],
+        );
+    }
+
+    #[test]
+    fn keywords_can_be_names_in_a_pattern() {
+        let song = "song \"T\"\nsample order \"s\"\nphrase song {\nC-5\n}\npattern p rows=32 {\norder: x\nsong song .*29\norder echo=1,9: x .*31\n}\norder p";
+        assert_eq!(parse(song).unwrap().patterns[0].tracks.len(), 3);
     }
 }

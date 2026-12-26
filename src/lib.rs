@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 #[non_exhaustive]
 pub enum Error {
     /// The source text is not correct. The line and the column start at 1.
+    ///
+    /// This is the first error. [`syntax_errors`] gives all of them.
     #[non_exhaustive]
     Syntax {
         /// The line of the error.
@@ -107,6 +109,12 @@ impl From<parse::Error> for Error {
     }
 }
 
+impl From<parse::Errors> for Error {
+    fn from(errors: parse::Errors) -> Error {
+        errors.first.into()
+    }
+}
+
 impl From<it::Error> for Error {
     fn from(error: it::Error) -> Error {
         Error::Module {
@@ -124,6 +132,20 @@ pub fn compile(source: &str, directory: &Path) -> Result<Vec<u8>, Error> {
         .map(|sample| load(directory.join(&sample.path)))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(it::write(&song, &audio)?)
+}
+
+/// Gives all the syntax errors of a song, in the order of the source text.
+///
+/// Each item is an [`Error::Syntax`]. The list is empty if the source text is correct. After an
+/// error, this function continues at the next track or declaration.
+pub fn syntax_errors(source: &str) -> Vec<Error> {
+    match parse::parse(source) {
+        Ok(_) => Vec::new(),
+        Err(errors) => std::iter::once(errors.first)
+            .chain(errors.others)
+            .map(Error::from)
+            .collect(),
+    }
 }
 
 /// Finds probable mistakes in a song that compiles, in the order of the source text.
