@@ -1,6 +1,6 @@
 # modc
 
-modc compiles a text file and WAV samples to an Impulse Tracker (`.it`) module. It has no dependencies.
+modc compiles a text file and WAV samples to an Impulse Tracker (`.it`) or FastTracker 2 (`.xm`) module. It has no dependencies.
 
 ## Install
 
@@ -26,7 +26,9 @@ ffplay examples/winter.it
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 
-Usage: `modc SONG.modc [-o MODULE.it] [--deny-warnings] [--watch [--play COMMAND]]`
+Usage: `modc SONG.modc [-o MODULE] [--deny-warnings] [--watch [--play COMMAND]]`
+
+The extension of `MODULE` selects the format: `.it` or `.xm`. Without `-o`, modc writes an IT module. For the limits of XM, refer to [XM modules](docs/xm.md).
 
 ## Errors
 
@@ -248,7 +250,8 @@ Each sample and each instrument has its own channel. If a pattern has two tracks
 
 ## Limits
 
-- modc writes only IT modules.
+- modc writes only IT and XM modules.
+- XM does not have all the features of the language. If a song uses a feature that XM does not have, modc shows an error. Refer to [XM modules](docs/xm.md).
 
 ## Tests
 
