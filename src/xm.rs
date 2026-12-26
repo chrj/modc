@@ -5,7 +5,7 @@
 
 mod cells;
 
-use cells::{speeds, Before, Cell, Track, Tuning};
+use cells::{Before, Cell, Rules, Track, Tuning};
 use std::ops::RangeInclusive;
 
 use crate::module::{
@@ -67,7 +67,14 @@ pub struct Problem {
 }
 
 /// Makes the bytes of an XM module. `audio` has one item for each sample of the song.
-pub fn write(song: &Song, places: &Places, audio: &[Audio]) -> Result<Vec<u8>, Error> {
+///
+/// If `is_strict` is true, an effect with a different sound in XM is an error.
+pub fn write(
+    song: &Song,
+    places: &Places,
+    audio: &[Audio],
+    is_strict: bool,
+) -> Result<Vec<u8>, Error> {
     let voices = assign_channels(&song.patterns);
     let sounds = all_sounds(song, &voices);
     check_limit(FORMAT, "channels", voices.len(), MAX_CHANNELS)?;
@@ -107,8 +114,8 @@ pub fn write(song: &Song, places: &Places, audio: &[Audio]) -> Result<Vec<u8>, E
             sound
         })
         .collect();
-    let speeds = speeds(song);
-    let starts = starts(song, &voices, &speeds);
+    let rules = Rules::new(song, is_strict);
+    let starts = starts(song, &voices, &rules.speeds);
     let patterns: Vec<Vec<Cell>> = (0..song.patterns.len())
         .map(|index| {
             let translation = Translation {
@@ -116,7 +123,7 @@ pub fn write(song: &Song, places: &Places, audio: &[Audio]) -> Result<Vec<u8>, E
                 voices: &voices,
                 sounds: &sounds,
                 tunings: &tunings,
-                speeds: &speeds,
+                rules: &rules,
             };
             translation.pattern(index, &starts[index], places, &mut problems)
         })
@@ -137,6 +144,31 @@ pub fn write(song: &Song, places: &Places, audio: &[Audio]) -> Result<Vec<u8>, E
         out.extend(instrument.write(song, audio, &tunings)?);
     }
     Ok(out)
+}
+
+/// Finds the effects that have a different sound in XM. The result has one item for each
+/// difference, with the first position in the source text.
+pub fn differences(song: &Song, places: &Places) -> Vec<Problem> {
+    let rules = Rules::new(song, false);
+    let mut found: Vec<Problem> = Vec::new();
+    for (pattern, places) in song.patterns.iter().zip(&places.cells) {
+        for (track, places) in pattern.tracks.iter().zip(places) {
+            for (cell, &at) in track.cells.iter().zip(places) {
+                let Some(difference) = cell.effect.and_then(|e| rules.difference(e)) else {
+                    continue;
+                };
+                let reason = format!(
+                    "in XM, {difference}. This is the first use. To find all uses, compile with `--strict`"
+                );
+                match found.iter_mut().find(|other| other.reason == reason) {
+                    Some(other) => other.at = other.at.min(at),
+                    None => found.push(Problem { at, reason }),
+                }
+            }
+        }
+    }
+    found.sort();
+    found
 }
 
 /// The instruments of the module. A plain sample is an instrument without envelopes.
@@ -201,7 +233,7 @@ struct Translation<'a> {
     voices: &'a [Voice],
     sounds: &'a [Source],
     tunings: &'a [Tuning],
-    speeds: &'a RangeInclusive<u8>,
+    rules: &'a Rules,
 }
 
 impl Translation<'_> {
@@ -228,7 +260,7 @@ impl Translation<'_> {
                 voice,
                 self.tunings,
                 number,
-                self.speeds,
+                self.rules,
                 starts[channel],
             );
             for (row, cell) in pattern.tracks[position].cells.iter().enumerate() {
@@ -520,14 +552,14 @@ impl Sound {
             )?);
         }
         for &index in &self.samples {
-            out.extend(differences(&audio[index].frames));
+            out.extend(frame_steps(&audio[index].frames));
         }
         Ok(out)
     }
 }
 
 /// The sample data contains the difference between each frame and the previous frame.
-fn differences(frames: &[i16]) -> impl Iterator<Item = u8> + '_ {
+fn frame_steps(frames: &[i16]) -> impl Iterator<Item = u8> + '_ {
     let previous = std::iter::once(&0).chain(frames);
     frames
         .iter()
@@ -632,7 +664,7 @@ mod tests {
 
     fn compile(source: &str, audio: &[Audio]) -> Result<Vec<u8>, Error> {
         let (song, places) = parse::parse(source).unwrap();
-        write(&song, &places, audio)
+        write(&song, &places, audio, false)
     }
 
     /// Gives the problems of a song, with a sample `s` and a pattern of 32 rows.
@@ -863,6 +895,44 @@ mod tests {
         let audio = [audio(8363, &[0; 9])];
         assert!(compile(&song("a b a b"), &audio).is_ok());
         assert!(problems(&song("a b b"))[0].starts_with("7:4: this cell can come after a note"));
+    }
+
+    #[test]
+    fn finds_the_first_use_of_each_difference() {
+        let source = concat!(
+            "song \"T\" speed=6\n",
+            "sample s \"s\"\n",
+            "phrase wave {\nH84 H00\n}\n",
+            "pattern p rows=32 {\n",
+            "s: x/K04 wave R84 J47 .*27\n",
+            "s: x/D04 .*31\n",
+            "}\n",
+            "order p\n",
+        );
+        let find = |source: &str| -> Vec<String> {
+            let (song, places) = parse::parse(source).unwrap();
+            differences(&song, &places)
+                .iter()
+                .map(|Problem { at, reason }| {
+                    format!("{}:{}: {}", at.line, at.column, &reason[..23])
+                })
+                .collect()
+        };
+        assert_eq!(
+            find(source),
+            [
+                "7:4: in XM, the vibrato is s",
+                "7:15: in XM, the tremolo is s"
+            ]
+        );
+        assert_eq!(
+            find(&source.replace("speed=6", "speed=5")),
+            [
+                "7:4: in XM, the vibrato is s",
+                "7:15: in XM, the tremolo is s",
+                "7:19: in XM, the notes of an a",
+            ]
+        );
     }
 
     #[test]

@@ -167,6 +167,16 @@ impl Format {
     }
 }
 
+/// The result for an effect that a format contains, but with a sound that is not fully the same
+/// as in Impulse Tracker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Differences {
+    /// The module contains the effect. [`warnings_as`] finds it.
+    Allow,
+    /// The effect is an [`Error::Unsupported`].
+    Refuse,
+}
+
 /// Compiles source text to an IT module. Sample paths are relative to `directory`.
 ///
 /// [`compile_as`] writes other formats, and gives all the errors.
@@ -178,13 +188,20 @@ pub fn compile(source: &str, directory: &Path) -> Result<Vec<u8>, Error> {
 
 /// Compiles source text to a module. Sample paths are relative to `directory`.
 ///
-/// If the song does not compile, the list of errors has one item or more.
-pub fn compile_as(source: &str, directory: &Path, format: Format) -> Result<Vec<u8>, Vec<Error>> {
+/// If the song does not compile, the list of errors has one item or more. An IT module has no
+/// differences, so `differences` has no result for this format.
+pub fn compile_as(
+    source: &str,
+    directory: &Path,
+    format: Format,
+    differences: Differences,
+) -> Result<Vec<u8>, Vec<Error>> {
+    let is_strict = differences == Differences::Refuse;
     let (song, places) = parse::parse(source).map_err(all)?;
     let audio = load_all(&song, directory).map_err(|error| vec![error])?;
     match format {
         Format::It => it::write(&song, &audio).map_err(|error| vec![error.into()]),
-        Format::Xm => xm::write(&song, &places, &audio).map_err(|error| match error {
+        Format::Xm => xm::write(&song, &places, &audio, is_strict).map_err(|error| match error {
             xm::Error::Module(error) => vec![error.into()],
             xm::Error::Unsupported(problems) => problems
                 .into_iter()
@@ -227,13 +244,33 @@ pub fn syntax_errors(source: &str) -> Vec<Error> {
 ///
 /// This function does not read the sample files.
 pub fn warnings(source: &str) -> Result<Vec<Warning>, Error> {
+    warnings_as(source, Format::It)
+}
+
+/// Finds probable mistakes, and the effects that have a different sound in the format.
+///
+/// The list is in the order of the source text. It has one item for each kind of difference, with
+/// the position of the first use. This function does not read the sample files.
+pub fn warnings_as(source: &str, format: Format) -> Result<Vec<Warning>, Error> {
     let (song, places) = parse::parse(source)?;
-    Ok(check::check(&song, &places)
+    let mistakes = check::check(&song, &places)
         .into_iter()
-        .map(|warning| Warning {
-            line: warning.at.line,
-            column: warning.at.column,
-            reason: warning.reason,
+        .map(|warning| (warning.at, warning.reason));
+    let differences = match format {
+        Format::It => Vec::new(),
+        Format::Xm => xm::differences(&song, &places),
+    };
+    let differences = differences
+        .into_iter()
+        .map(|difference| (difference.at, difference.reason));
+    let mut warnings: Vec<_> = mistakes.chain(differences).collect();
+    warnings.sort();
+    Ok(warnings
+        .into_iter()
+        .map(|(at, reason)| Warning {
+            line: at.line,
+            column: at.column,
+            reason,
         })
         .collect())
 }

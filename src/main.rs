@@ -41,11 +41,12 @@ fn compile(options: &Options) -> Result<Vec<u8>, String> {
         }
         _ => format!("{}: {error}", input.display()),
     };
-    let module = modc::compile_as(&source, directory, options.format).map_err(|errors| {
-        let errors: Vec<String> = errors.iter().map(describe).collect();
-        errors.join("\n")
-    })?;
-    let warnings = modc::warnings(&source).map_err(|error| describe(&error))?;
+    let module = modc::compile_as(&source, directory, options.format, options.differences)
+        .map_err(|errors| {
+            let errors: Vec<String> = errors.iter().map(describe).collect();
+            errors.join("\n")
+        })?;
+    let warnings = modc::warnings_as(&source, options.format).map_err(|error| describe(&error))?;
     for warning in &warnings {
         eprintln!("{}:{warning}", input.display());
     }

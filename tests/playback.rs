@@ -7,7 +7,7 @@ use std::f64::consts::TAU;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use modc::Format;
+use modc::{Differences, Format};
 
 /// The frames in one second of the audio that ffmpeg makes.
 const RATE: usize = 48_000;
@@ -48,7 +48,7 @@ fn play(directory: &Path, song: &str) -> Vec<f64> {
 
 fn play_as(directory: &Path, song: &str, format: Format) -> Vec<f64> {
     let module = directory.join(format!("song.{format:?}"));
-    let bytes = modc::compile_as(song, directory, format)
+    let bytes = modc::compile_as(song, directory, format, Differences::Allow)
         .unwrap_or_else(|errors| panic!("{errors:?}\n{song}"));
     std::fs::write(&module, bytes).unwrap();
     let output = Command::new("ffmpeg")

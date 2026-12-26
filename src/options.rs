@@ -2,13 +2,14 @@
 
 use std::path::PathBuf;
 
-use modc::Format;
+use modc::{Differences, Format};
 
 pub const USAGE: &str = "\
-usage: modc SONG.modc [-o MODULE] [--deny-warnings] [--watch [--play COMMAND]]
+usage: modc SONG.modc [-o MODULE] [--strict] [--deny-warnings] [--watch [--play COMMAND]]
 
   -o MODULE        write the module to this file. The extension `.it` or `.xm` selects the
                    format. The default is SONG.it
+  --strict         do not write the module if an effect has a different sound in its format
   --deny-warnings  do not write the module if the song has warnings
   --watch          compile again after each change to the song or its samples
   --play COMMAND   start COMMAND with the module after each compilation";
@@ -18,6 +19,7 @@ pub struct Options {
     pub input: PathBuf,
     pub output: PathBuf,
     pub format: Format,
+    pub differences: Differences,
     /// A song with warnings does not compile.
     pub deny_warnings: bool,
 }
@@ -42,6 +44,7 @@ pub enum Command {
 pub fn parse(args: &[String]) -> Result<Command, String> {
     let (mut input, mut output, mut player) = (None, None, None);
     let (mut watch, mut deny_warnings) = (false, false);
+    let mut differences = Differences::Allow;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = || {
@@ -51,6 +54,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
             "--watch" => watch = true,
+            "--strict" => differences = Differences::Refuse,
             "--deny-warnings" => deny_warnings = true,
             "-o" => output = Some(PathBuf::from(value()?)),
             "--play" => player = Some(parse_player(value()?)?),
@@ -89,6 +93,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         input,
         output,
         format,
+        differences,
         deny_warnings,
     };
     match (watch, player) {
@@ -123,13 +128,14 @@ mod tests {
             input: input.into(),
             output: output.into(),
             format: Format::It,
+            differences: Differences::Allow,
             deny_warnings: false,
         }
     }
 
     #[test]
     fn parses_commands() {
-        let cases: [(&[&str], Command); 8] = [
+        let cases: [(&[&str], Command); 9] = [
             (&["a.modc", "--help"], Command::Help),
             (&["a.modc"], Command::Build(options("a.modc", "a.it"))),
             (
@@ -146,6 +152,13 @@ mod tests {
             (
                 &["-o", "/dev/stdout", "a.modc"],
                 Command::Build(options("a.modc", "/dev/stdout")),
+            ),
+            (
+                &["--strict", "a.modc"],
+                Command::Build(Options {
+                    differences: Differences::Refuse,
+                    ..options("a.modc", "a.it")
+                }),
             ),
             (
                 &["--deny-warnings", "a.modc"],

@@ -141,18 +141,57 @@ impl Before {
     }
 }
 
-/// The lowest and the highest speed of the song.
-pub fn speeds(song: &Song) -> RangeInclusive<u8> {
-    song.patterns
-        .iter()
-        .flat_map(|pattern| &pattern.tracks)
-        .flat_map(|track| &track.cells)
-        .filter_map(|cell| cell.effect)
-        .filter(|effect| effect.letter() == 'A' && effect.parameter() > 0)
-        .map(Effect::parameter)
-        .fold(song.speed..=song.speed, |speeds, speed| {
-            speed.min(*speeds.start())..=speed.max(*speeds.end())
+/// The conditions that apply to all tracks of a song.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rules {
+    /// The lowest and the highest speed of the song.
+    pub speeds: RangeInclusive<u8>,
+    /// All speeds are multiples of 3. Then an arpeggio is the same in the two formats.
+    is_arpeggio_equal: bool,
+    /// An effect with a different sound in XM is an error.
+    is_strict: bool,
+}
+
+impl Rules {
+    pub fn new(song: &Song, is_strict: bool) -> Rules {
+        let changes = song
+            .patterns
+            .iter()
+            .flat_map(|pattern| &pattern.tracks)
+            .flat_map(|track| &track.cells)
+            .filter_map(|cell| cell.effect)
+            .filter(|effect| effect.letter() == 'A' && effect.parameter() > 0)
+            .map(Effect::parameter);
+        let start = Rules {
+            speeds: song.speed..=song.speed,
+            is_arpeggio_equal: song.speed.is_multiple_of(3),
+            is_strict,
+        };
+        changes.fold(start, |rules, speed| Rules {
+            speeds: speed.min(*rules.speeds.start())..=speed.max(*rules.speeds.end()),
+            is_arpeggio_equal: rules.is_arpeggio_equal && speed.is_multiple_of(3),
+            ..rules
         })
+    }
+
+    /// Gives the difference in the sound of an effect that XM contains.
+    pub fn difference(&self, effect: Effect) -> Option<&'static str> {
+        match effect.letter() {
+            'H' | 'U' | 'K' => Some("the vibrato is slower than in IT, because it does not move on the first tick of a row"),
+            'R' => Some("the tremolo is slower than in IT, because it does not move on the first tick of a row"),
+            'J' if !self.is_arpeggio_equal => Some("the notes of an arpeggio have a different order than in IT, because a speed of the song is not a multiple of 3"),
+            _ => None,
+        }
+    }
+
+    fn check(&self, effect: Effect) -> Result<(), String> {
+        match self.difference(effect) {
+            Some(difference) if self.is_strict => Err(format!(
+                "in XM, {difference}. Remove the effect, or compile without `--strict`"
+            )),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// The last parameters of the effects of a track, from the start of the pattern.
@@ -203,7 +242,7 @@ pub struct Track<'a> {
     tunings: &'a [Tuning],
     /// The number of the sound in the module.
     number: u8,
-    speeds: &'a RangeInclusive<u8>,
+    rules: &'a Rules,
     before: Before,
     memory: Memory,
 }
@@ -214,7 +253,7 @@ impl<'a> Track<'a> {
         voice: Voice,
         tunings: &'a [Tuning],
         number: u8,
-        speeds: &'a RangeInclusive<u8>,
+        rules: &'a Rules,
         before: Before,
     ) -> Track<'a> {
         Track {
@@ -222,7 +261,7 @@ impl<'a> Track<'a> {
             source: voice.source,
             tunings,
             number,
-            speeds,
+            rules,
             before,
             memory: Memory::default(),
         }
@@ -231,7 +270,7 @@ impl<'a> Track<'a> {
     /// Translates the next cell. The error gives the cause and the correction.
     pub fn next(&mut self, row: usize, cell: &song::Cell) -> Result<Cell, String> {
         let result = self.translate(row, cell);
-        self.before = self.before.after(cell, self.speeds);
+        self.before = self.before.after(cell, &self.rules.speeds);
         result
     }
 
@@ -262,6 +301,9 @@ impl<'a> Track<'a> {
             None => {}
         }
         let effect = effect?;
+        if let Some(effect) = cell.effect {
+            self.rules.check(effect)?;
+        }
         match cell
             .effect
             .map(|effect| (effect.letter(), effect.parameter()))
@@ -639,6 +681,10 @@ mod tests {
     /// Translates a track of 32 rows. The sounds are the sample `s`, the sample `p` with a pan and
     /// the instrument `i`.
     fn translate(track: &str) -> Result<Vec<Cell>, String> {
+        translate_with(track, false)
+    }
+
+    fn translate_with(track: &str, is_strict: bool) -> Result<Vec<Cell>, String> {
         let source = format!(
             "song \"T\"\nsample s \"s\" loop=all volume=40\nsample p \"p\" pan=0\ninstrument i s volume-envelope=0:64:sustain,9:0\npattern t rows=32 {{\n{track}\n}}\norder t"
         );
@@ -649,8 +695,8 @@ mod tests {
         };
         let tunings = [tuning; 2];
         let voice = pattern_voices(&song.patterns[0]).next().unwrap();
-        let speeds = speeds(&song);
-        let mut track = Track::new(&song, voice, &tunings, 7, &speeds, Before::START);
+        let rules = Rules::new(&song, is_strict);
+        let mut track = Track::new(&song, voice, &tunings, 7, &rules, Before::START);
         song.patterns[0].tracks[0]
             .cells
             .iter()
@@ -836,6 +882,26 @@ mod tests {
         for (track, expected) in cases {
             let error = translate(track).expect_err(track);
             assert!(error.starts_with(expected), "{track}: {error}");
+        }
+    }
+
+    #[test]
+    fn reports_different_sounds_only_in_strict_mode() {
+        let cases = [
+            ("s: x/H84 .*31", "in XM, the vibrato is slower"),
+            ("s: x/U88 .*31", "in XM, the vibrato is slower"),
+            ("s: x/K04 .*31", "in XM, the vibrato is slower"),
+            ("s: x/R84 .*31", "in XM, the tremolo is slower"),
+            ("s: x/J47 A05 .*30", "in XM, the notes of an arpeggio"),
+        ];
+        for (track, expected) in cases {
+            assert!(translate(track).is_ok(), "{track}");
+            let error = translate_with(track, true).expect_err(track);
+            assert!(error.starts_with(expected), "{track}: {error}");
+        }
+        // At the speeds 6 and 3, an arpeggio is the same in the two formats.
+        for track in ["s: x/J47 A03 J47 .*29", "s: x/D04 E-5/G10 E04 .*29"] {
+            assert_eq!(translate_with(track, true), translate(track), "{track}");
         }
     }
 
