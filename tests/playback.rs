@@ -1,0 +1,196 @@
+//! Plays modules with libopenmpt and measures the audio.
+//!
+//! These tests need the `ffmpeg` command with libopenmpt support, so `cargo test` ignores them.
+//! To run them: `cargo test --test playback -- --ignored`.
+
+use std::f64::consts::TAU;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// The frames in one second of the audio that ffmpeg makes.
+const RATE: usize = 48_000;
+/// The frames in one row at the default tempo and speed: 6 ticks of 20 ms.
+const ROW: usize = 5_760;
+/// The frames that libopenmpt adds after the end of the song, to fade out: 0.1 seconds.
+const FADE_OUT: usize = 4_800;
+
+/// A WAV file with 10 cycles of a sine wave: mono, 16 bits, 8000 Hz.
+///
+/// The wave has a frequency of 500 Hz when the file plays at its recorded speed.
+fn sine() -> Vec<u8> {
+    let frames: Vec<u8> = (0..160)
+        .map(|frame| (20_000.0 * (TAU * f64::from(frame) / 16.0).sin()) as i16)
+        .flat_map(i16::to_le_bytes)
+        .collect();
+    let mut wav = b"RIFF\x64\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1F\0\0\x80\x3E\0\0\x02\0\x10\0data\x40\x01\0\0".to_vec();
+    wav.extend(frames);
+    wav
+}
+
+/// Makes an empty directory that contains only the sample `a.wav`.
+fn directory(test: &str) -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("playback")
+        .join(test);
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("a.wav"), sine()).unwrap();
+    directory
+}
+
+/// Compiles a song and gives the audio of the module, from -1 to 1.
+fn play(directory: &Path, song: &str) -> Vec<f64> {
+    let module = directory.join("song.it");
+    let bytes = modc::compile(song, directory).unwrap_or_else(|error| panic!("{error}\n{song}"));
+    std::fs::write(&module, bytes).unwrap();
+    let output = Command::new("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-f", "libopenmpt", "-i"])
+        .arg(&module)
+        .args(["-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
+        .output()
+        .expect("cannot run `ffmpeg`. Install ffmpeg with libopenmpt support");
+    assert!(
+        output.status.success(),
+        "ffmpeg cannot play {}. Make sure that it has libopenmpt support: {}",
+        module.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+        .stdout
+        .as_chunks()
+        .0
+        .iter()
+        .map(|bytes| f64::from(i16::from_le_bytes(*bytes)) / 32_768.0)
+        .collect()
+}
+
+/// A song with one pattern of 32 rows. The sample `s` continues until the song stops it.
+fn song(options: &str, tracks: &str) -> String {
+    format!(
+        "song \"T\"\nsample s \"a.wav\" loop=all {options}\npattern p rows=32 {{\n{tracks}\n}}\norder p"
+    )
+}
+
+/// The second half of a row. The start of a row can contain the end of the previous note.
+fn row(audio: &[f64], row: usize) -> &[f64] {
+    &audio[row * ROW + ROW / 2..(row + 1) * ROW]
+}
+
+fn peak(audio: &[f64]) -> f64 {
+    audio.iter().fold(0.0, |peak, value| value.abs().max(peak))
+}
+
+/// The frequency in Hz, from the time between the first and the last start of a cycle.
+fn frequency(audio: &[f64]) -> f64 {
+    let starts: Vec<f64> = audio
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| pair[0] < 0.0 && pair[1] >= 0.0)
+        .map(|(frame, pair)| frame as f64 + pair[0] / (pair[0] - pair[1]))
+        .collect();
+    assert!(starts.len() > 1, "the audio has no tone");
+    let frames = starts[starts.len() - 1] - starts[0];
+    (starts.len() - 1) as f64 * RATE as f64 / frames
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn the_duration_agrees_with_the_rows_the_tempo_and_the_speed() {
+    let directory = directory("duration");
+    let cases = [
+        // 32 rows of 6 ticks. A tick is 2.5 seconds divided by the tempo.
+        ("", "order p", 3.84),
+        ("", "order p*2", 7.68),
+        ("speed=3", "order p", 1.92),
+        ("tempo=150", "order p", 3.2),
+        ("tempo=150 speed=4", "order p*3", 6.4),
+    ];
+    for (options, order, seconds) in cases {
+        let song = song("", "s: x ^^ .*30")
+            .replace("song \"T\"", &format!("song \"T\" {options}"))
+            .replace("order p", order);
+        let frames = play(&directory, &song).len() - FADE_OUT;
+        let duration = frames as f64 / RATE as f64;
+        assert!(
+            (duration - seconds).abs() < 0.01,
+            "{options} {order}: {duration} s, expected {seconds} s"
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn a_note_has_the_correct_pitch() {
+    let directory = directory("pitch");
+    let cases = [
+        // The default root note is C-5.
+        ("", "C-5", 500.0),
+        ("", "C-4", 250.0),
+        ("", "A-5", 840.9),
+        ("root=C-4", "C-4", 500.0),
+        ("root=C-4", "C-5", 1000.0),
+        ("root=A-4", "C-5", 594.6),
+        ("root=C-6", "C-5", 250.0),
+    ];
+    for (options, note, expected) in cases {
+        // A song with instruments gets the pitch from a different part of the module.
+        for (instrument, sound) in [("", "s"), ("\ninstrument i s", "i")] {
+            let song = song(
+                &format!("{options}{instrument}"),
+                &format!("{sound}: {note} .*31"),
+            );
+            let frequency = frequency(row(&play(&directory, &song), 1));
+            // A semitone is a change of 6%.
+            assert!(
+                (frequency / expected - 1.0).abs() < 0.005,
+                "{note} {options} {sound}: {frequency} Hz, expected {expected} Hz"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn there_is_silence_after_a_note_cut() {
+    let directory = directory("cut");
+    let audio = play(&directory, &song("", "s: x .*7 ^^ .*23"));
+    for index in 0..8 {
+        assert!(peak(row(&audio, index)) > 0.1, "silence in row {index}");
+    }
+    for index in 8..32 {
+        let peak = peak(row(&audio, index));
+        assert!(peak < 0.001, "a peak of {peak} in row {index}");
+    }
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn a_warning_for_an_endless_note_agrees_with_the_audio() {
+    let directory = directory("warning");
+    let cases = [
+        ("s: x .*31", true),
+        ("s: x ^^ .*30", false),
+        // A cut on a tick that the row does not have.
+        ("s: x ^^/SD6 .*30", true),
+        // A cut in the second half of the last row.
+        ("s: x .*30 ./SC4", false),
+        ("s: x D04*4 .*27", false),
+        // A glide to a note sets the volume of the sample again.
+        ("s: x D04*2 E-5/G10 .*28", true),
+        ("s: x N01 .*30", true),
+        ("s: M00 x .*30", false),
+        ("s: .*2 x .*29\ns: W04 W00*31", false),
+    ];
+    for (tracks, continues) in cases {
+        let song = song("", tracks);
+        let audio = play(&directory, &song);
+        // A note that continues is audible in the fade-out. The first 10 ms can contain the end of
+        // a note that stops in the last row.
+        let is_audible = peak(&audio[32 * ROW + 480..]) > 0.001;
+        let has_warning = !modc::warnings(&song).unwrap().is_empty();
+        assert_eq!(
+            (is_audible, has_warning),
+            (continues, continues),
+            "{tracks}: (is audible, has a warning)"
+        );
+    }
+}

@@ -33,6 +33,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --all-features --locked
 
+  playback:
+    name: Playback
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # The ffmpeg package of Ubuntu contains libopenmpt.
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+      - run: cargo test --test playback --locked -- --ignored
+
   lint:
     name: Format and lint
     runs-on: ubuntu-latest
@@ -67,7 +78,7 @@ jobs:
   # job only, so a change to the job list above does not need a settings change.
   gate:
     name: CI success
-    needs: [test, lint, docs, deny]
+    needs: [test, playback, lint, docs, deny]
     # Without this the job is skipped when a dependency fails, and a required check
     # that never reports blocks every merge.
     if: always()
