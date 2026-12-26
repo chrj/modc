@@ -2,10 +2,10 @@
 
 use std::ops::RangeInclusive;
 
-use crate::check::becomes_silent;
+use super::FORMAT;
+use crate::channel::{recall, recall_digits, recall_vibrato, speeds, Channel};
 use crate::effect::Effect;
-use crate::module::Voice;
-use crate::song::{self, Event, Instrument, Level, Loop, Note, Sample, Song, Source};
+use crate::song::{self, Event, Level, Note, Sample, Song, Source};
 
 const NOTE_RELEASE: u8 = 97;
 /// `C-1` is the first note of XM.
@@ -57,104 +57,9 @@ pub struct Tuning {
     pub fine: i8,
 }
 
-/// The conditions that are possible in a channel before a row. More than one condition is
-/// possible at the same time, for example because the order can contain a pattern many times.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Before {
-    /// No note plays, or `^^` stopped it.
-    silent: bool,
-    /// A note plays, and it is not the target of a slide.
-    plain: bool,
-    /// A note plays, and a slide with `G` moves to it.
-    target: bool,
-    /// `==` released the note.
-    released: bool,
-    /// An effect changed the pan after the start of the note.
-    panned: bool,
-    /// A slide changed the pitch after the start of the note.
-    slid: bool,
-    /// `E` or `F` changed the pitch after a slide with `G` started.
-    left_target: bool,
-}
-
-impl Before {
-    const START: Before = Before {
-        silent: true,
-        plain: false,
-        target: false,
-        released: false,
-        panned: false,
-        slid: false,
-        left_target: false,
-    };
-
-    fn or(self, other: Before) -> Before {
-        Before {
-            silent: self.silent || other.silent,
-            plain: self.plain || other.plain,
-            target: self.target || other.target,
-            released: self.released || other.released,
-            panned: self.panned || other.panned,
-            slid: self.slid || other.slid,
-            left_target: self.left_target || other.left_target,
-        }
-    }
-
-    /// The condition after a cell. `speeds` contains all the speeds of the song.
-    fn after(self, cell: &song::Cell, speeds: &RangeInclusive<u8>) -> Before {
-        let effect = cell.effect.map(|e| (e.letter(), e.parameter()));
-        let is_glide = matches!(effect, Some(('G' | 'L', _)));
-        let mut next = match cell.event {
-            Some(Event::Play(_)) if is_glide => Before {
-                silent: false,
-                plain: self.silent,
-                target: self.plain || self.target,
-                left_target: false,
-                ..self
-            },
-            Some(Event::Play(_)) => Before {
-                plain: true,
-                silent: false,
-                ..Before::START
-            },
-            Some(Event::Cut) => Before::START,
-            Some(Event::Release) => Before {
-                released: true,
-                ..self
-            },
-            None => self,
-        };
-        match effect {
-            Some(('S', parameter @ 0xC0..=0xDF)) => {
-                // The effect applies only if the row has more ticks than its parameter.
-                let tick = (parameter & 0xF).max(1);
-                let (early, late) = match parameter {
-                    0xC0..=0xCF => (Before::START, next),
-                    _ => (next, self),
-                };
-                next = match (tick < *speeds.start(), tick < *speeds.end()) {
-                    (true, _) => early,
-                    (false, true) => early.or(late),
-                    (false, false) => late,
-                };
-            }
-            Some(('X' | 'P', _) | ('S', 0x80..=0x8F)) => next.panned = true,
-            Some(('E' | 'F', _)) => {
-                next.slid = true;
-                next.left_target = next.target;
-            }
-            Some(('G' | 'L', _)) if next.target => next.slid = true,
-            _ => {}
-        }
-        next
-    }
-}
-
 /// The conditions that apply to all tracks of a song.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rules {
-    /// The lowest and the highest speed of the song.
-    pub speeds: RangeInclusive<u8>,
     /// All speeds are multiples of 3. Then an arpeggio is the same in the two formats.
     is_arpeggio_equal: bool,
     /// An effect with a different sound in XM is an error.
@@ -163,24 +68,10 @@ pub struct Rules {
 
 impl Rules {
     pub fn new(song: &Song, is_strict: bool) -> Rules {
-        let changes = song
-            .patterns
-            .iter()
-            .flat_map(|pattern| &pattern.tracks)
-            .flat_map(|track| &track.cells)
-            .filter_map(|cell| cell.effect)
-            .filter(|effect| effect.letter() == 'A' && effect.parameter() > 0)
-            .map(Effect::parameter);
-        let start = Rules {
-            speeds: song.speed..=song.speed,
-            is_arpeggio_equal: song.speed.is_multiple_of(3),
+        Rules {
+            is_arpeggio_equal: speeds(song).all(|speed| speed.is_multiple_of(3)),
             is_strict,
-        };
-        changes.fold(start, |rules, speed| Rules {
-            speeds: speed.min(*rules.speeds.start())..=speed.max(*rules.speeds.end()),
-            is_arpeggio_equal: rules.is_arpeggio_equal && speed.is_multiple_of(3),
-            ..rules
-        })
+        }
     }
 
     /// Gives the difference in the sound of an effect that XM contains.
@@ -199,94 +90,6 @@ impl Rules {
                 "in XM, {difference}. Remove the effect, or compile without `--strict`"
             )),
             _ => Ok(()),
-        }
-    }
-}
-
-/// The last parameters of the effects of a track, from the start of the pattern.
-///
-/// The two formats keep these parameters in a different way. Thus each effect in the module has
-/// its full parameter.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Memory {
-    /// `E`, `F` and `G` share one memory.
-    pitch: Option<u8>,
-    /// The last effect that set `pitch` is `G`, and the module contains it.
-    is_glide: bool,
-    /// `D`, `K` and `L` share one memory.
-    volume: Option<u8>,
-    song_volume: Option<u8>,
-    offset: Option<u8>,
-    pan: Option<u8>,
-    arpeggio: Option<u8>,
-    retrigger: Option<u8>,
-    /// The speed and the depth. `H` and `U` share one memory. The depth has the steps of `U`.
-    vibrato: (Option<u8>, Option<u8>),
-    tremolo: (Option<u8>, Option<u8>),
-    /// The pattern has an `SB0`, and no loop used it.
-    has_loop_start: bool,
-}
-
-impl Memory {
-    /// Keeps only the parameters that are the same in the two memories.
-    fn or(self, other: Memory) -> Memory {
-        let same = |a: Option<u8>, b| a.filter(|_| a == b);
-        let same_digits = |a: (Option<u8>, Option<u8>), b: (_, _)| (same(a.0, b.0), same(a.1, b.1));
-        Memory {
-            pitch: same(self.pitch, other.pitch),
-            is_glide: self.is_glide && other.is_glide,
-            volume: same(self.volume, other.volume),
-            song_volume: same(self.song_volume, other.song_volume),
-            offset: same(self.offset, other.offset),
-            pan: same(self.pan, other.pan),
-            arpeggio: same(self.arpeggio, other.arpeggio),
-            retrigger: same(self.retrigger, other.retrigger),
-            vibrato: same_digits(self.vibrato, other.vibrato),
-            tremolo: same_digits(self.tremolo, other.tremolo),
-            has_loop_start: self.has_loop_start && other.has_loop_start,
-        }
-    }
-}
-
-/// The state of a channel before a row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct State {
-    before: Before,
-    memory: Memory,
-}
-
-impl State {
-    /// The state at the start of the song.
-    pub const START: State = State {
-        before: Before::START,
-        memory: Memory {
-            pitch: None,
-            is_glide: false,
-            volume: None,
-            song_volume: None,
-            offset: None,
-            pan: None,
-            arpeggio: None,
-            retrigger: None,
-            vibrato: (None, None),
-            tremolo: (None, None),
-            has_loop_start: false,
-        },
-    };
-
-    /// The state if the two states are possible.
-    pub fn or(self, other: State) -> State {
-        State {
-            before: self.before.or(other.before),
-            memory: self.memory.or(other.memory),
-        }
-    }
-
-    /// The state at the start of a different entry in the order.
-    pub fn in_new_entry(self) -> State {
-        State {
-            memory: Memory::default(),
-            ..self
         }
     }
 }
@@ -312,37 +115,33 @@ impl From<(u8, u8)> for Translation {
 
 /// Translates the cells of one track of a pattern, in the order of the rows.
 pub struct Track<'a> {
-    song: &'a Song,
-    source: Source,
+    pub channel: Channel<'a>,
     tunings: &'a [Tuning],
     /// The number of the sound in the module.
     number: u8,
     rules: &'a Rules,
-    pub state: State,
 }
 
 impl<'a> Track<'a> {
     pub fn new(
         song: &'a Song,
-        voice: Voice,
+        source: Source,
         tunings: &'a [Tuning],
         number: u8,
         rules: &'a Rules,
     ) -> Track<'a> {
         Track {
-            song,
-            source: voice.source,
+            channel: Channel::new(FORMAT, song, source),
             tunings,
             number,
             rules,
-            state: State::START,
         }
     }
 
     /// Translates the next cell. The error gives the cause and the correction.
     pub fn next(&mut self, row: usize, cell: &song::Cell) -> Result<Cell, String> {
         let result = self.translate(row, cell);
-        self.state.before = self.state.before.after(cell, &self.rules.speeds);
+        self.channel.play(cell);
         result
     }
 
@@ -356,12 +155,13 @@ impl<'a> Track<'a> {
         match cell.event {
             Some(Event::Play(note)) => {
                 let (index, sample) = self
+                    .channel
                     .sample(note)
                     .ok_or_else(|| format!("no sample plays the note `{note}`"))?;
                 out.note = note_number(note, sample, self.tunings[index])?;
-                if self.is_glide(cell)? {
+                if self.channel.is_glide(cell)? {
                     // With the number of the instrument, a player starts the envelopes again.
-                    self.check_glide(sample)?;
+                    self.channel.check_glide(sample)?;
                     volume = volume.or(Some(sample.volume));
                 } else {
                     out.instrument = self.number;
@@ -369,7 +169,7 @@ impl<'a> Track<'a> {
             }
             Some(Event::Cut) => volume = Some(Level::MIN),
             Some(Event::Release) => out.note = NOTE_RELEASE,
-            None if volume.is_some() && self.is_silent()? => volume = None,
+            None if volume.is_some() && self.channel.is_silent()? => volume = None,
             None => {}
         }
         let effect = effect?;
@@ -394,81 +194,6 @@ impl<'a> Track<'a> {
         Ok(out)
     }
 
-    /// Tells if the channel is silent before the row.
-    fn is_silent(&self) -> Result<bool, String> {
-        let is_playing = self.state.before.plain || self.state.before.target;
-        if self.state.before.silent && is_playing {
-            return Err("this cell can come after a note and also after a silence, because the pattern has more than one use, or because of a jump, a loop or a change of the speed. XM needs different cells for the two. Write a note or `^^` before this cell".to_string());
-        }
-        Ok(!is_playing)
-    }
-
-    /// Tells if a slide to a note is active. A new note ends the slide, but XM keeps its target.
-    fn has_target(&self) -> Result<bool, String> {
-        if self.state.before.target && self.state.before.plain {
-            return Err("this cell can come after a slide and also after a new note, because the pattern has more than one use, or because of a jump, a loop or a change of the speed. XM needs different cells for the two. Write a note before this cell".to_string());
-        }
-        Ok(self.state.before.target)
-    }
-
-    /// Tells if the note is the target of a slide. In a silent channel, it is a new note.
-    fn is_glide(&self, cell: &song::Cell) -> Result<bool, String> {
-        match cell.effect {
-            Some(effect) if matches!(effect.letter(), 'G' | 'L') => Ok(!self.is_silent()?),
-            _ => Ok(false),
-        }
-    }
-
-    fn check_glide(&self, sample: &Sample) -> Result<(), String> {
-        if self.instrument().is_some_and(|i| i.zones.len() > 1) {
-            return Err("in XM, a slide to a note cannot change the sample. Use an instrument with one sample, or remove the slide".to_string());
-        }
-        if sample.looping == Loop::Off {
-            return Err(format!("in XM, a slide to a note has no sound if the sample is at its end. Add the option `loop` to the sample `{}`, or remove the slide", sample.name));
-        }
-        if self
-            .instrument()
-            .is_some_and(|i| becomes_silent(i, self.state.before.released))
-        {
-            return Err("in XM, a slide to a note has no sound if the release or the envelope ended the previous note. Remove the slide, or use a volume envelope with `:sustain` and no `==`".to_string());
-        }
-        if self.state.before.panned && sample.pan.is_some() {
-            return Err("in XM, a slide to a note does not set the pan of the sample again. Remove the pan effect before this cell, or remove the slide".to_string());
-        }
-        Ok(())
-    }
-
-    fn instrument(&self) -> Option<&'a Instrument> {
-        match self.source {
-            Source::Sample(_) => None,
-            Source::Instrument(index) => self.song.instruments.get(index),
-        }
-    }
-
-    /// The samples of the track.
-    fn samples(&self) -> impl Iterator<Item = &'a Sample> + use<'a> {
-        let song = self.song;
-        let (sample, zones) = match self.source {
-            Source::Sample(index) => (Some(index), [].as_slice()),
-            Source::Instrument(index) => (None, song.instruments[index].zones.as_slice()),
-        };
-        sample
-            .into_iter()
-            .chain(zones.iter().map(|zone| zone.sample))
-            .filter_map(|index| song.samples.get(index))
-    }
-
-    fn sample(&self, note: Note) -> Option<(usize, &'a Sample)> {
-        let index = match self.source {
-            Source::Sample(index) => index,
-            Source::Instrument(index) => {
-                let zones = &self.song.instruments[index].zones;
-                zones.iter().find(|zone| zone.contains(note))?.sample
-            }
-        };
-        Some((index, self.song.samples.get(index)?))
-    }
-
     fn effect(
         &mut self,
         row: usize,
@@ -479,7 +204,7 @@ impl<'a> Track<'a> {
         let is_note = matches!(event, Some(Event::Play(_)));
         let value = effect.parameter();
         let (high, low) = (value >> 4, value & 0xF);
-        let memory = &mut self.state.memory;
+        let memory = &mut self.channel.state.memory;
         let translation = match effect.letter() {
             'A' => match value {
                 0 => return Ok(Translation::default()),
@@ -511,14 +236,14 @@ impl<'a> Track<'a> {
             'G' => {
                 let value = recall(&mut memory.pitch, effect)?;
                 memory.is_glide = false;
-                let is_active = if is_note { !self.is_silent()? } else { self.has_target()? };
+                let is_active = if is_note { !self.channel.is_silent()? } else { self.channel.has_target()? };
                 if !is_active {
                     return Ok(Translation::default());
                 }
-                if !is_note && self.state.before.left_target {
+                if !is_note && self.channel.state.before.left_target {
                     return Err("in XM, `G` after `E` or `F` moves the pitch back to the note, but in IT only if the slide did not end. Write the note again in this cell".to_string());
                 }
-                self.state.memory.is_glide = true;
+                self.channel.state.memory.is_glide = true;
                 (GLIDE, value)
             }
             'H' | 'U' => match recall_vibrato(&mut memory.vibrato, effect)? {
@@ -530,7 +255,7 @@ impl<'a> Track<'a> {
             },
             'J' => {
                 let value = recall(&mut memory.arpeggio, effect)?;
-                if self.state.before.slid && !is_note {
+                if self.channel.state.before.slid && !is_note {
                     return Err("in XM, an arpeggio after a slide changes the pitch to the nearest semitone. Write a note before the arpeggio, or remove the slide".to_string());
                 }
                 // An XM player plays the second distance first.
@@ -610,15 +335,15 @@ impl<'a> Track<'a> {
         value: u8,
     ) -> Result<Translation, String> {
         let is_note = matches!(event, Some(Event::Play(_)));
-        if event == Some(Event::Cut) || (!is_note && self.is_silent()?) {
+        if event == Some(Event::Cut) || (!is_note && self.channel.is_silent()?) {
             return Ok(Translation::default());
         }
         let command = match effect.letter() {
             'K' => VIBRATO_AND_VOLUME,
             // Without a slide to a note, `L` changes only the volume.
-            'L' if is_note && self.is_silent()? => VOLUME_SLIDE,
-            'L' if !is_note && !self.has_target()? => VOLUME_SLIDE,
-            'L' if !self.state.memory.is_glide => {
+            'L' if is_note && self.channel.is_silent()? => VOLUME_SLIDE,
+            'L' if !is_note && !self.channel.has_target()? => VOLUME_SLIDE,
+            'L' if !self.channel.state.memory.is_glide => {
                 return Err("`L` continues a slide to a note, but this pattern has no `G` that starts the slide. Write `G` in a cell before this cell, after the start of the note".to_string())
             }
             'L' => GLIDE_AND_VOLUME,
@@ -646,7 +371,7 @@ impl<'a> Track<'a> {
 
     /// Checks that each note sets the pan again. In XM, this is always the result.
     fn check_pan(&self) -> Result<(), String> {
-        if self.samples().all(|sample| sample.pan.is_some()) {
+        if self.channel.samples().all(|sample| sample.pan.is_some()) {
             return Ok(());
         }
         Err("in XM, each note sets the pan of its sample again. Give the option `pan` to the sample, and write the pan effect in the cell of each note".to_string())
@@ -661,6 +386,7 @@ impl<'a> Track<'a> {
             return Err(format!("the retrigger `Q{value:02X}` changes the volume, and XM has no exact equivalent. Use `Q0{ticks:X}`"));
         }
         let has_envelope = self
+            .channel
             .instrument()
             .is_some_and(|i| i.volume_envelope.is_some() || i.pan_envelope.is_some());
         if has_envelope {
@@ -688,58 +414,6 @@ fn no_equivalent(effect: Effect) -> String {
         effect.letter(),
         effect.parameter()
     )
-}
-
-fn unknown_memory(effect: Effect) -> String {
-    format!(
-        "`{}{:02X}` repeats a parameter, but this track of the pattern does not always set it before this cell. For XM, write the parameter",
-        effect.letter(),
-        effect.parameter()
-    )
-}
-
-/// Gives the parameter of the effect, or the last parameter if it is 0.
-fn recall(memory: &mut Option<u8>, effect: Effect) -> Result<u8, String> {
-    if effect.parameter() > 0 {
-        *memory = Some(effect.parameter());
-    }
-    memory.ok_or_else(|| unknown_memory(effect))
-}
-
-/// The same as [`recall`], but for each of the two digits.
-fn recall_digits(
-    (high, low): &mut (Option<u8>, Option<u8>),
-    effect: Effect,
-) -> Result<(u8, u8), String> {
-    for (memory, digit) in [
-        (&mut *high, effect.parameter() >> 4),
-        (&mut *low, effect.parameter() & 0xF),
-    ] {
-        if digit > 0 {
-            *memory = Some(digit);
-        }
-    }
-    high.zip(*low).ok_or_else(|| unknown_memory(effect))
-}
-
-/// The same as [`recall_digits`], but the depth of `H` changes to the smaller steps of `U`.
-fn recall_vibrato(
-    memory: &mut (Option<u8>, Option<u8>),
-    effect: Effect,
-) -> Result<(u8, u8), String> {
-    let (speed, depth) = (effect.parameter() >> 4, effect.parameter() & 0xF);
-    let depth = if effect.letter() == 'H' {
-        depth * 4
-    } else {
-        depth
-    };
-    if speed > 0 {
-        memory.0 = Some(speed);
-    }
-    if depth > 0 {
-        memory.1 = Some(depth);
-    }
-    memory.0.zip(memory.1).ok_or_else(|| unknown_memory(effect))
 }
 
 /// The steps of some parameters in XM are 2 times larger than in IT.
@@ -800,7 +474,7 @@ mod tests {
         let tunings = [tuning; 2];
         let voice = pattern_voices(&song.patterns[0]).next().unwrap();
         let rules = Rules::new(&song, is_strict);
-        let mut track = Track::new(&song, voice, &tunings, 7, &rules);
+        let mut track = Track::new(&song, voice.source, &tunings, 7, &rules);
         song.patterns[0].tracks[0]
             .cells
             .iter()
@@ -1026,16 +700,5 @@ mod tests {
         for track in ["s: x/J47 A03 J47 .*29", "s: x/D04 E-5/G10 E04 .*29"] {
             assert_eq!(translate_with(track, true), translate(track), "{track}");
         }
-    }
-
-    #[test]
-    fn finds_a_silence_after_some_uses_of_a_pattern() {
-        let source = "song \"T\"\nsample s \"s\"\npattern t rows=32 {\ns: x .*31\n}\norder t";
-        let (song, _) = parse::parse(source).unwrap();
-        let play = song.patterns[0].tracks[0].cells[0];
-        let after = Before::START.after(&play, &(6..=6));
-        assert!(!after.silent && after.plain);
-        let both = after.or(Before::START);
-        assert!(both.silent && both.plain);
     }
 }

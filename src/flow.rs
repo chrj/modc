@@ -1,6 +1,8 @@
 //! The order in which the rows of a song play, with its jumps and loops.
 
-use super::cells::State;
+use crate::channel::State;
+use crate::module::{pattern_voices, Problem, Voice};
+use crate::parse::Position;
 use crate::song::{Pattern, Song};
 
 /// A row of an entry in the order.
@@ -88,7 +90,7 @@ fn parameters(pattern: &Pattern, row: usize, letter: char) -> Vec<usize> {
 }
 
 /// Tells if a row has an `SB1` to `SBF`, which goes back to the start of the loop.
-pub fn has_loop_end(pattern: &Pattern, row: usize) -> bool {
+fn has_loop_end(pattern: &Pattern, row: usize) -> bool {
     parameters(pattern, row, 'S')
         .iter()
         .any(|parameter| (0xB1..=0xBF).contains(parameter))
@@ -98,7 +100,7 @@ pub fn has_loop_end(pattern: &Pattern, row: usize) -> bool {
 ///
 /// `after` gives the state after a step. If the song can come to a step in more than one way, the
 /// result contains all of them.
-pub fn states(steps: &[Step], mut after: impl FnMut(&Step, State) -> State) -> Vec<Option<State>> {
+fn states(steps: &[Step], mut after: impl FnMut(&Step, State) -> State) -> Vec<Option<State>> {
     let mut states: Vec<Option<State>> = vec![None; steps.len()];
     let mut changed = Vec::new();
     if let Some(first) = states.first_mut() {
@@ -125,6 +127,91 @@ pub fn states(steps: &[Step], mut after: impl FnMut(&Step, State) -> State) -> V
         }
     }
     states
+}
+
+/// Finds the state of a channel before each row of each pattern, for all uses of the pattern. A
+/// row that never plays has no state.
+///
+/// `after` gives the state after a step.
+pub fn row_states(
+    song: &Song,
+    steps: &[Step],
+    after: impl FnMut(&Step, State) -> State,
+) -> Vec<Vec<Option<State>>> {
+    let mut rows: Vec<Vec<Option<State>>> = song
+        .patterns
+        .iter()
+        .map(|pattern| vec![None; pattern.rows])
+        .collect();
+    for (step, state) in steps.iter().zip(states(steps, after)) {
+        let row = &mut rows[step.pattern][step.row];
+        *row = match (*row, state) {
+            (Some(a), Some(b)) => Some(a.or(b)),
+            (a, b) => a.or(b),
+        };
+    }
+    rows
+}
+
+/// Finds the rows with two effects that a format can only play in different rows.
+pub fn mixed_rows(
+    format: &str,
+    pattern: &Pattern,
+    voices: &[Voice],
+    places: &[Vec<Position>],
+) -> Vec<Problem> {
+    let mut problems = lost_rows(format, pattern, voices, places);
+    for row in 0..pattern.rows {
+        let has = |letters: &str| {
+            let mut effects = pattern.tracks.iter().filter_map(|t| t.cells[row].effect);
+            effects.any(|effect| letters.contains(effect.letter()))
+        };
+        let is_loop_end = has_loop_end(pattern, row);
+        for (track, places) in pattern.tracks.iter().zip(places) {
+            let effect = track.cells[row].effect.map(|e| (e.letter(), e.parameter()));
+            let reason = match effect {
+                Some(('S', 0xB1..=0xBF)) if has("BC") => "a loop does not end correctly in a row with `B` or `C`. Write `B` or `C` in a different row",
+                Some(('S', 0xE1..=0xEF)) if is_loop_end => "a loop does not end correctly in a row that `SE` repeats. Write `SE` in a different row",
+                Some(('S', 0xE1..=0xEF)) if has("DEFGKLP") => "a slide has a different length in a row that `SE` repeats. Write `SE` in a row without a slide",
+                _ => continue,
+            };
+            problems.push(Problem {
+                at: places[row],
+                reason: format!("in {format}, {reason}"),
+            });
+        }
+    }
+    problems
+}
+
+/// Finds the rows where a player ignores the row number of `C`, because a `B` follows it.
+fn lost_rows(
+    format: &str,
+    pattern: &Pattern,
+    voices: &[Voice],
+    places: &[Vec<Position>],
+) -> Vec<Problem> {
+    let channels: Vec<Option<usize>> = pattern_voices(pattern)
+        .map(|voice| voices.iter().position(|v| *v == voice))
+        .collect();
+    let find = |row: usize, letter: char| {
+        let tracks = pattern.tracks.iter().zip(&channels).enumerate();
+        tracks.filter_map(move |(position, (track, &channel))| {
+            let effect = track.cells[row].effect?;
+            let is_match = effect.letter() == letter && (letter == 'B' || effect.parameter() > 0);
+            is_match.then_some((channel, position))
+        })
+    };
+    (0..pattern.rows)
+        .filter_map(|row| {
+            let first = find(row, 'C').map(|(channel, _)| channel).min()?;
+            let (_, position) = find(row, 'B').find(|&(channel, _)| channel > first)?;
+            Some(Problem {
+                at: places[position][row],
+                reason: format!("in {format}, `B` removes the row number of a `C` on a previous channel. Write `B` in a track before the track with `C`"),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

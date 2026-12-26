@@ -2,9 +2,11 @@
 
 #![warn(missing_docs)]
 
+mod channel;
 mod check;
 mod chord;
 mod effect;
+mod flow;
 mod it;
 mod module;
 mod parse;
@@ -201,17 +203,21 @@ pub fn compile_as(
     let audio = load_all(&song, directory).map_err(|error| vec![error])?;
     match format {
         Format::It => it::write(&song, &audio).map_err(|error| vec![error.into()]),
-        Format::Xm => xm::write(&song, &places, &audio, is_strict).map_err(|error| match error {
-            xm::Error::Module(error) => vec![error.into()],
-            xm::Error::Unsupported(problems) => problems
-                .into_iter()
-                .map(|problem| Error::Unsupported {
-                    line: problem.at.line,
-                    column: problem.at.column,
-                    reason: problem.reason,
-                })
-                .collect(),
-        }),
+        Format::Xm => xm::write(&song, &places, &audio, is_strict).map_err(refused),
+    }
+}
+
+fn refused(refusal: module::Refusal) -> Vec<Error> {
+    match refusal {
+        module::Refusal::Module(error) => vec![error.into()],
+        module::Refusal::Unsupported(problems) => problems
+            .into_iter()
+            .map(|problem| Error::Unsupported {
+                line: problem.at.line,
+                column: problem.at.column,
+                reason: problem.reason,
+            })
+            .collect(),
     }
 }
 

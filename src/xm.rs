@@ -4,19 +4,17 @@
 //! Impulse Tracker. If a part of the song has no equivalent, the writer reports an error.
 
 mod cells;
-mod flow;
 
-use cells::{Cell, Rules, State, Track, Tuning};
-use flow::Step;
+use cells::{Cell, Rules, Track, Tuning};
 
+use crate::channel::State;
+use crate::flow::{self, Step};
 use crate::module::{
     self, assign_channels, c5_speed, check_limit, loop_range, number_sounds, pattern_voices, text,
-    Voice,
+    Problem, Refusal, Voice,
 };
-use crate::parse::{Places, Position};
-use crate::song::{
-    Envelope, Instrument, Level, NewNote, Note, Pattern, Sample, Song, Source, Tone,
-};
+use crate::parse::Places;
+use crate::song::{Envelope, Instrument, Level, NewNote, Note, Sample, Song, Source, Tone};
 use crate::wav::Audio;
 
 const FORMAT: &str = "XM";
@@ -47,26 +45,6 @@ const FADE_SCALE: u16 = 32;
 /// The playback rate of `C-5` for a sample without a transposition.
 const BASE_RATE: f64 = 8363.0;
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Error {
-    /// The parts of the song that XM cannot contain, in the order of the source text.
-    Unsupported(Vec<Problem>),
-    Module(module::Error),
-}
-
-impl From<module::Error> for Error {
-    fn from(error: module::Error) -> Error {
-        Error::Module(error)
-    }
-}
-
-/// A part of the song that XM cannot contain.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Problem {
-    pub at: Position,
-    pub reason: String,
-}
-
 /// Makes the bytes of an XM module. `audio` has one item for each sample of the song.
 ///
 /// If `is_strict` is true, an effect with a different sound in XM is an error.
@@ -75,7 +53,7 @@ pub fn write(
     places: &Places,
     audio: &[Audio],
     is_strict: bool,
-) -> Result<Vec<u8>, Error> {
+) -> Result<Vec<u8>, Refusal> {
     let voices = assign_channels(&song.patterns);
     let sounds = all_sounds(song, &voices);
     check_limit(FORMAT, "channels", voices.len(), MAX_CHANNELS)?;
@@ -135,14 +113,13 @@ pub fn write(
         problems.extend(translation.channel(channel, &mut patterns));
     }
     for (pattern, places) in song.patterns.iter().zip(&places.cells) {
-        problems.extend(translation.jumps(pattern, places));
-        problems.extend(mixed_rows(pattern, places));
+        problems.extend(flow::mixed_rows(FORMAT, pattern, &voices, places));
     }
     if !problems.is_empty() {
         problems.sort();
         // The notes of a chord and the echo of a note have the same position.
         problems.dedup();
-        return Err(Error::Unsupported(problems));
+        return Err(Refusal::Unsupported(problems));
     }
 
     let mut out = header(song, channels, sounds.len());
@@ -155,29 +132,10 @@ pub fn write(
     Ok(out)
 }
 
-/// Finds the effects that have a different sound in XM. The result has one item for each
-/// difference, with the first position in the source text.
+/// Finds the effects that have a different sound in XM.
 pub fn differences(song: &Song, places: &Places) -> Vec<Problem> {
     let rules = Rules::new(song, false);
-    let mut found: Vec<Problem> = Vec::new();
-    for (pattern, places) in song.patterns.iter().zip(&places.cells) {
-        for (track, places) in pattern.tracks.iter().zip(places) {
-            for (cell, &at) in track.cells.iter().zip(places) {
-                let Some(difference) = cell.effect.and_then(|e| rules.difference(e)) else {
-                    continue;
-                };
-                let reason = format!(
-                    "in XM, {difference}. This is the first use. To find all uses, compile with `--strict`"
-                );
-                match found.iter_mut().find(|other| other.reason == reason) {
-                    Some(other) => other.at = other.at.min(at),
-                    None => found.push(Problem { at, reason }),
-                }
-            }
-        }
-    }
-    found.sort();
-    found
+    module::differences(FORMAT, song, places, |effect| rules.difference(effect))
 }
 
 /// The instruments of the module. A plain sample is an instrument without envelopes.
@@ -234,7 +192,7 @@ impl Translation<'_> {
             return Vec::new();
         };
         let number = sound as u8 + 1;
-        let mut track = Track::new(self.song, voice, self.tunings, number, self.rules);
+        let mut track = Track::new(self.song, voice.source, self.tunings, number, self.rules);
         // The position of the track in each pattern.
         let positions: Vec<Option<usize>> = self
             .song
@@ -242,17 +200,26 @@ impl Translation<'_> {
             .iter()
             .map(|pattern| pattern_voices(pattern).position(|v| v == voice))
             .collect();
-        let states = self.states(&mut track, &positions);
+        let states = flow::row_states(self.song, self.steps, |step, state| {
+            let Some(position) = positions[step.pattern] else {
+                return state;
+            };
+            track.channel.state = state;
+            let cell = &self.song.patterns[step.pattern].tracks[position].cells[step.row];
+            // The next loop translates the cell again and reports its error.
+            let _ = track.next(step.row, cell);
+            track.channel.state
+        });
 
         let mut problems = Vec::new();
         for (index, pattern) in self.song.patterns.iter().enumerate() {
             let Some(position) = positions[index] else {
                 continue;
             };
-            track.state = State::START;
+            track.channel.state = State::START;
             for (row, cell) in pattern.tracks[position].cells.iter().enumerate() {
                 // A row that never plays comes after the previous row.
-                track.state = states[index][row].unwrap_or(track.state);
+                track.channel.state = states[index][row].unwrap_or(track.channel.state);
                 match track.next(row, cell) {
                     Ok(cell) => patterns[index][row * channel_count(self.voices) + channel] = cell,
                     Err(reason) => problems.push(Problem {
@@ -264,86 +231,6 @@ impl Translation<'_> {
         }
         problems
     }
-
-    /// Finds the state of a channel before each row of each pattern, for all uses of the pattern.
-    fn states(&self, track: &mut Track, positions: &[Option<usize>]) -> Vec<Vec<Option<State>>> {
-        let states = flow::states(self.steps, |step, state| {
-            let Some(position) = positions[step.pattern] else {
-                return state;
-            };
-            track.state = state;
-            let cell = &self.song.patterns[step.pattern].tracks[position].cells[step.row];
-            // `Translation::channel` translates the cell again and reports its error.
-            let _ = track.next(step.row, cell);
-            track.state
-        });
-        let mut rows: Vec<Vec<Option<State>>> = self
-            .song
-            .patterns
-            .iter()
-            .map(|pattern| vec![None; pattern.rows])
-            .collect();
-        for (step, state) in self.steps.iter().zip(states) {
-            let row = &mut rows[step.pattern][step.row];
-            *row = match (*row, state) {
-                (Some(a), Some(b)) => Some(a.or(b)),
-                (a, b) => a.or(b),
-            };
-        }
-        rows
-    }
-
-    /// Finds the rows where a player ignores the row number of `C`, because a `B` follows it.
-    fn jumps(&self, pattern: &Pattern, places: &[Vec<Position>]) -> Vec<Problem> {
-        let channels: Vec<Option<usize>> = pattern_voices(pattern)
-            .map(|voice| self.voices.iter().position(|v| *v == voice))
-            .collect();
-        let find = |row: usize, letter: char| {
-            let tracks = pattern.tracks.iter().zip(&channels).enumerate();
-            tracks.filter_map(move |(position, (track, &channel))| {
-                let effect = track.cells[row].effect?;
-                let is_match =
-                    effect.letter() == letter && (letter == 'B' || effect.parameter() > 0);
-                is_match.then_some((channel, position))
-            })
-        };
-        (0..pattern.rows)
-            .filter_map(|row| {
-                let first = find(row, 'C').map(|(channel, _)| channel).min()?;
-                let (_, position) = find(row, 'B').find(|&(channel, _)| channel > first)?;
-                Some(Problem {
-                    at: places[position][row],
-                    reason: "in XM, `B` removes the row number of a `C` on a previous channel. Write `B` in a track before the track with `C`".to_string(),
-                })
-            })
-            .collect()
-    }
-}
-
-/// Finds the rows with two effects that XM can only play in different rows.
-fn mixed_rows(pattern: &Pattern, places: &[Vec<Position>]) -> Vec<Problem> {
-    let mut problems = Vec::new();
-    for row in 0..pattern.rows {
-        let has = |letters: &str| {
-            let mut effects = pattern.tracks.iter().filter_map(|t| t.cells[row].effect);
-            effects.any(|effect| letters.contains(effect.letter()))
-        };
-        let has_loop_end = flow::has_loop_end(pattern, row);
-        for (track, places) in pattern.tracks.iter().zip(places) {
-            let effect = track.cells[row].effect.map(|e| (e.letter(), e.parameter()));
-            let reason = match effect {
-                Some(('S', 0xB1..=0xBF)) if has("BC") => "in XM, a loop does not end correctly in a row with `B` or `C`. Write `B` or `C` in a different row",
-                Some(('S', 0xE1..=0xEF)) if has_loop_end => "in XM, a loop does not end correctly in a row that `SE` repeats. Write `SE` in a different row",
-                Some(('S', 0xE1..=0xEF)) if has("DEFGKLP") => "in XM, a slide has a different length in a row that `SE` repeats. Write `SE` in a row without a slide",
-                _ => continue,
-            };
-            problems.push(Problem {
-                at: places[row],
-                reason: reason.to_string(),
-            });
-        }
-    }
-    problems
 }
 
 /// An envelope with the points and the marks of XM.
@@ -704,7 +591,7 @@ mod tests {
         }
     }
 
-    fn compile(source: &str, audio: &[Audio]) -> Result<Vec<u8>, Error> {
+    fn compile(source: &str, audio: &[Audio]) -> Result<Vec<u8>, Refusal> {
         let (song, places) = parse::parse(source).unwrap();
         write(&song, &places, audio, false)
     }
@@ -713,7 +600,7 @@ mod tests {
     fn problems(source: &str) -> Vec<String> {
         let samples = source.matches("sample ").count();
         match compile(source, &vec![audio(8363, &[0; 9]); samples]) {
-            Err(Error::Unsupported(problems)) => problems
+            Err(Refusal::Unsupported(problems)) => problems
                 .iter()
                 .map(|Problem { at, reason }| format!("{}:{}: {reason}", at.line, at.column))
                 .collect(),
@@ -1076,7 +963,7 @@ mod tests {
             ),
         ];
         for (source, expected) in cases {
-            let Err(Error::Module(error)) = compile(source, &[audio(8363, &[0; 8])]) else {
+            let Err(Refusal::Module(error)) = compile(source, &[audio(8363, &[0; 8])]) else {
                 panic!("{source}");
             };
             assert_eq!(error.to_string(), expected);
