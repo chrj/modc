@@ -101,7 +101,7 @@ fn gives_all_syntax_errors() {
             "2:18: `99` is not a whole number from 0 to 64",
             "4:4: unknown cell `H-3`. Use a note (`C-5`), a chord (`C-5maj`), `x`, `o`, `^^`, `==`, `.`, an effect (`A02` or `speed(2)`), or the name of a phrase",
             "6:1: the track has 1 rows, but the pattern `p` has 32",
-            "7:1: the file has no `order` line. Add `order` and pattern names",
+            "7:2: the file has no `order` line. Add `order` and pattern names",
         ]
     );
     let first = modc::compile(song, Path::new("")).unwrap_err();

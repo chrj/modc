@@ -312,7 +312,7 @@ pub fn parse(source: &str) -> Result<(Song, Places), Errors> {
     }
     parser.finish(Position {
         line: source.lines().count().max(1),
-        column: 1,
+        column: source.lines().last().unwrap_or_default().chars().count() + 1,
     })
 }
 
@@ -332,10 +332,7 @@ impl Parser {
         self.open = Some(match block {
             Block::Pattern(open) => Block::Pattern(self.pattern_line(open, first, rest)),
             Block::Phrase(open) => Block::Phrase(self.phrase_line(open, first, rest)),
-            Block::Unknown => {
-                self.break_name(rest);
-                Block::Unknown
-            }
+            Block::Unknown => Block::Unknown,
         });
     }
 
@@ -343,6 +340,7 @@ impl Parser {
     /// a keyword.
     fn starts_declaration(&self, first: Word, rest: &[Word]) -> bool {
         KEYWORDS.contains(&first.text)
+            && !self.is_broken(first.text)
             && !self.phrases.iter().any(|phrase| phrase.name == first.text)
             && rest
                 .first()
@@ -368,7 +366,9 @@ impl Parser {
             return;
         };
         self.errors.push(error);
-        self.break_name(rest);
+        if !matches!(keyword.text, "song" | "order") {
+            self.break_name(rest);
+        }
         let name = rest.first().map_or("", |word| word.text).to_string();
         match keyword.text {
             "pattern" => {
@@ -414,7 +414,7 @@ impl Parser {
         let name = split_transposition(text).map_or(text, |(name, ..)| name);
         let starts_with_note = text.get(..3).and_then(Note::parse).is_some();
         // One letter is probably a note with an error, such as `H-3`.
-        if name.len() > 1 && !starts_with_note && !is_cell(word, text) {
+        if name.len() > 1 && is_name(name) && !starts_with_note && !is_cell(word, text) {
             self.broken.push(name.to_string());
         }
         self.errors.push(error);
@@ -571,7 +571,9 @@ impl Parser {
         for word in samples.iter().filter(|_| !has_broken_sample) {
             let zone = self.zone(*word, samples.len() == 1).inspect_err(|_| {
                 let sample = word.text.split(':').next().unwrap_or_default();
-                self.broken.push(sample.to_string());
+                if self.source(sample).is_none() {
+                    self.broken.push(sample.to_string());
+                }
             })?;
             if let Some(other) = zones
                 .iter()
@@ -1756,12 +1758,13 @@ fn parse_new_note(word: Word, text: &str) -> Result<NewNote, Error> {
     }
 }
 
+fn is_name(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
 fn check_name(word: Word) -> Result<(), Error> {
-    let valid = word
-        .text
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    if valid {
+    if is_name(word.text) {
         return Ok(());
     }
     Err(word.error(format!(
@@ -2668,7 +2671,7 @@ mod tests {
     fn reports_declaration_errors() {
         let cases = [
             ("", "1:1: the file has no `song` line"),
-            ("song \"T\"", "1:1: the file has no `order` line"),
+            ("song \"T\"", "1:9: the file has no `order` line"),
             ("song T", "1:6: expected text in quotes"),
             ("song \"T", "1:6: the text has no closing quote"),
             ("song \"T\" tempo=20", "1:10: `20` is not a whole number"),
@@ -2835,6 +2838,12 @@ mod tests {
                     .replace("x .*31", "b-1*2 .*30"),
                 "4:1: unknown cell `H-3`",
             ),
+            // The name of the phrase is a keyword.
+            (
+                song("sample s \"s\"\nphrase song {\nH-3\n}")
+                    .replace("s: x .*31", "s: x\nsong .*30"),
+                "4:1: unknown cell `H-3`",
+            ),
             (
                 song("sample s \"s\"\nphrase a-2 {\nC-5\n}").replace("x .*31", "a-2 .*31"),
                 "3:8: the end of `a-2` is also a transposition",
@@ -2843,6 +2852,71 @@ mod tests {
         for (source, expected) in cases {
             assert_errors(&source, &[expected]);
         }
+    }
+
+    #[test]
+    fn a_mistake_does_not_hide_a_different_mistake() {
+        let pattern = |cells: &str| format!("pattern p rows=32 {{\n{cells}\n}}\norder p");
+        let unknown_sound = "unknown sample or instrument `s`";
+        let cases = [
+            // The first cell in a block that modc ignores.
+            (
+                format!(
+                    "song \"T\"\nsample s \"s\"\npatern q {{\ns: riff .*31\n}}\n{}",
+                    pattern("s: riff .*31")
+                ),
+                vec![
+                    "3:1: unknown declaration `patern`".to_string(),
+                    "7:4: unknown cell `riff`".to_string(),
+                ],
+            ),
+            // The words of a `song` or an `order` line are not names of sounds.
+            (
+                format!("song s\n{}", pattern("s: x .*31")),
+                vec![
+                    "1:6: expected text in quotes".to_string(),
+                    format!("3:1: {unknown_sound}"),
+                ],
+            ),
+            // The sample is correct, but its range is not.
+            (
+                format!(
+                    "song \"T\"\nsample riff \"s\"\ninstrument i riff:C-5..C-3\n{}",
+                    pattern("riff: riff .*31")
+                ),
+                vec![
+                    "3:14: the range must start".to_string(),
+                    "5:7: unknown cell `riff`".to_string(),
+                ],
+            ),
+            // These cells are not the names of phrases.
+            (
+                format!(
+                    "song \"T\"\nsample s \"s\"\n{}",
+                    pattern("s: x..z\ns: x..z")
+                ),
+                vec![
+                    "4:4: unknown cell `x..z`".to_string(),
+                    "5:4: unknown cell `x..z`".to_string(),
+                ],
+            ),
+        ];
+        for (source, expected) in cases {
+            let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+            assert_errors(&source, &expected);
+        }
+    }
+
+    #[test]
+    fn reports_a_missing_line_at_the_end_of_the_file() {
+        assert_errors(
+            "sample a \"a.wav\" pan=99",
+            &[
+                "1:18: `99` is not a whole number",
+                "1:24: the file has no `song` line",
+                "1:24: the file has no `order` line",
+            ],
+        );
     }
 
     #[test]
