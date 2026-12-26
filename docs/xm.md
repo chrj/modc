@@ -45,12 +45,16 @@ These options have no equivalent: `new-note` (other than `cut`), `duplicate`, `v
 | `X`, `S8` | The sample must have the option `pan`. |
 | `I`, `M`, `N`, `Y`, `Z`, `S1` to `S7`, `S9`, `SA`, `SF` | Not possible. |
 
-- A parameter `00` that repeats a parameter from a previous pattern is an error. Write the full parameter in each pattern.
+- A parameter `00` that repeats a parameter from a previous pattern, or from a row that `C` can skip, is an error. Write the full parameter in each pattern.
 - In XM, each note sets the pan of its sample again. Write the pan effect in the cell of each note.
-- A loop with `SB0` must start on the first row of the pattern.
+- A loop must start with `SB0` on the first row of the pattern, in the same track as its `SBy`. A track can have only one loop in a pattern.
+- A row with the `SBy` of a loop cannot have `B`, `C` or `SE`.
+- A row with `SE` cannot have a slide (`D`, `E`, `F`, `G`, `K`, `L` or `P`) in any track.
+- A delayed `==` (`SD`) cannot have a volume.
 - A slide to a note (`G`, `L`) needs a sample with a loop and an instrument with one sample. It cannot follow a release.
-- An arpeggio cannot follow a slide with `E` or `F` on the same note.
-- If a pattern has more than one use in the order, a cell can sometimes come after a note and also after a silence. If the two uses need different data, modc shows an error. Write a note or `^^` before the cell.
+- After a slide to a note and then `E` or `F`, a `G` must have a note.
+- An arpeggio cannot follow a slide (`E`, `F`, `G` or `L`) on the same note.
+- If a pattern plays more than one time, or if a jump or a loop goes to it, a cell can sometimes come after a note and also after a silence. If the two uses need different data, modc shows an error. Write a note or `^^` before the cell.
 
 ## Differences in the sound
 
