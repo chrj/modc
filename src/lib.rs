@@ -6,6 +6,7 @@ mod check;
 mod chord;
 mod effect;
 mod it;
+mod module;
 mod parse;
 mod song;
 mod wav;
@@ -115,8 +116,8 @@ impl From<parse::Errors> for Error {
     }
 }
 
-impl From<it::Error> for Error {
-    fn from(error: it::Error) -> Error {
+impl From<module::Error> for Error {
+    fn from(error: module::Error) -> Error {
         Error::Module {
             reason: error.to_string(),
         }

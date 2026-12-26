@@ -1,7 +1,7 @@
 //! The search for probable mistakes in a song that is correct.
 
 use crate::effect::Effect;
-use crate::it;
+use crate::module;
 use crate::parse::{Places, Position};
 use crate::song::{
     Cell, Envelope, Event, Instrument, Level, Loop, Note, Sample, Song, Source, Span,
@@ -111,7 +111,7 @@ struct Slides {
 
 /// The state of a channel at one row of the song.
 struct Channel {
-    voice: it::Voice,
+    voice: module::Voice,
     held: Option<Held>,
     volume: Volume,
     slides: Slides,
@@ -129,7 +129,7 @@ fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
     let (mut entry, mut first_row) = (0, 0);
     while let Some(&index) = song.order.get(entry) {
         let pattern = &song.patterns[index];
-        let voices: Vec<it::Voice> = it::pattern_voices(pattern).collect();
+        let voices: Vec<module::Voice> = module::pattern_voices(pattern).collect();
         let (mut next_entry, mut next_row) = (entry + 1, 0);
         for row in first_row..pattern.rows {
             let mut leave = false;
