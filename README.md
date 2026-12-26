@@ -81,6 +81,7 @@ A track starts with the name of a sample or an instrument, and a colon. It conti
 | `x` | Play the root note. |
 | `o` | Play the root note at half volume. |
 | `C-3`, `F#4` | Play a note. `C-5` is middle C. |
+| `C-3maj`, `F#4min7` | Play a [chord](#chords). |
 | `^^` | Cut the note. |
 | `==` | Release the note of an [instrument](#instruments). |
 | `vibrato(6,3)` | An effect with decimal parameters. Refer to [Effects](docs/effects.md). |
@@ -90,6 +91,45 @@ A track starts with the name of a sample or an instrument, and a colon. It conti
 - You can write `x`, `o` and `.` together: `x..o`.
 - `*4` repeats a cell, a word such as `x...`, or a group in `[ ]`. Groups can contain groups.
 - `|` has no effect. Use it to divide the rows visually.
+
+### Chords
+
+A chord is a root note and a type. Write `chords=channels` or `chords=arpeggio` after the name of the track to select how the chords play:
+
+```text
+pattern verse rows=32 {
+  pad chords=channels:  A-4min7 .*15 | F-4maj .*15
+  lead chords=arpeggio: A-4min .*15 | F-4maj .*15
+}
+```
+
+| Option | Result |
+|---|---|
+| `chords=channels` | Each note of the chord has its own channel. |
+| `chords=arpeggio` | One channel changes between the notes on each tick. A chord can have only three notes. |
+
+| Type | Semitones above the root | Type | Semitones above the root |
+|---|---|---|---|
+| `maj` | 4, 7 | `min6` | 3, 7, 9 |
+| `min` | 3, 7 | `maj7` | 4, 7, 11 |
+| `dim` | 3, 6 | `min7` | 3, 7, 10 |
+| `aug` | 4, 8 | `dom7` | 4, 7, 10 |
+| `sus2` | 2, 7 | `dim7` | 3, 6, 9 |
+| `sus4` | 5, 7 | `min7b5` | 3, 6, 10 |
+| `maj6` | 4, 7, 9 | `add9` | 4, 7, 14 |
+
+With `chords=channels`:
+
+- The track has as many channels as its largest chord in the pattern.
+- A cell without a note, such as `^^`, `:20` or `D04`, applies to all channels of the track. An effect that changes the full song, such as `tempo-up(2)`, is on the first channel only.
+- If a chord or a note does not use all channels, the previous notes stop on the other channels. If the `new-note` option of the instrument is not `cut`, modc releases these notes.
+
+With `chords=arpeggio`:
+
+- modc writes the arpeggio effect on each row, until the next note or `^^`.
+- A chord cannot have an effect. An effect on a subsequent row replaces the arpeggio on that row.
+
+A chord does not continue into the next pattern: the arpeggio stops, and only the channels of the next pattern can stop the notes. Thus write the chord again at the start of the next pattern, or stop it at the end of the pattern.
 
 ### Instruments
 
@@ -136,7 +176,7 @@ For the release, overlapping notes, the filter and recipes for sounds, refer to 
 
 ### Channels
 
-Each sample and each instrument has its own channel. If a pattern has two tracks with the same name, the second track gets a second channel. Use this for chords and echoes. A song can have 64 channels.
+Each sample and each instrument has its own channel. If a pattern has two tracks with the same name, the second track gets a second channel. Use this for echoes. A track with `chords=channels` has one channel for each note of its largest chord. A song can have 64 channels.
 
 ## Limits
 

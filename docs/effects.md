@@ -121,7 +121,9 @@ lead: E-5 . . . | H64 H00*11
 
 ### Arpeggio
 
-The arpeggio changes the note on each tick, so one channel can play a chord with three notes:
+The arpeggio changes the note on each tick, so one channel can play a chord with three notes. For most chords, it is easier to write the name of the chord in a track with [`chords=arpeggio`](../README.md#chords). Then modc writes the effect on each row.
+
+Use the effect for other intervals, such as inversions:
 
 | Chord | Effect |
 |---|---|
