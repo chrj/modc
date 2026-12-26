@@ -79,6 +79,11 @@ fn peak(audio: &[f64]) -> f64 {
     audio.iter().fold(0.0, |peak, value| value.abs().max(peak))
 }
 
+/// The mean of the squares of the values.
+fn energy(audio: &[f64]) -> f64 {
+    audio.iter().map(|value| value * value).sum::<f64>() / audio.len() as f64
+}
+
 /// The frequency in Hz, from the time between the first and the last start of a cycle.
 fn frequency(audio: &[f64]) -> f64 {
     let starts: Vec<f64> = audio
@@ -159,6 +164,48 @@ fn there_is_silence_after_a_note_cut() {
     for index in 8..32 {
         let peak = peak(row(&audio, index));
         assert!(peak < 0.001, "a peak of {peak} in row {index}");
+    }
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn a_new_note_stops_its_duplicates() {
+    let directory = directory("duplicates");
+    // The last value is the number of notes that play at the end.
+    let cases = [
+        ("a", "", "C-5 .*7 C-5 .*23", 2),
+        ("a", "duplicate=note", "C-5 .*7 C-5 .*23", 1),
+        ("a", "duplicate=note", "C-5 .*7 C-6 .*23", 2),
+        ("a", "duplicate=sample", "C-5 .*7 C-6 .*23", 1),
+        ("a:..B-5 b:C-6..", "duplicate=sample", "C-5 .*7 C-6 .*23", 2),
+        (
+            "a:..B-5 b:C-6..",
+            "duplicate=instrument",
+            "C-5 .*7 C-6 .*23",
+            1,
+        ),
+        (
+            "a",
+            "duplicate=note duplicate-action=release",
+            "C-5 .*7 C-5 .*23",
+            1,
+        ),
+        (
+            "a",
+            "duplicate=note duplicate-action=fade",
+            "C-5 .*7 C-5 .*23",
+            1,
+        ),
+    ];
+    for (samples, options, cells, expected) in cases {
+        let song = format!(
+            "song \"T\"\nsample a \"a.wav\" loop=all volume=20\nsample b \"a.wav\" loop=all volume=20\ninstrument i {samples} new-note=continue {options}\npattern p rows=32 {{\ni: {cells}\n}}\norder p"
+        );
+        let audio = play(&directory, &song);
+        let ratio = energy(row(&audio, 31)) / energy(row(&audio, 1));
+        // Two equal waves have 4 times the energy of one wave. Two different waves have 2 times.
+        let notes = if ratio > 1.5 { 2 } else { 1 };
+        assert_eq!(notes, expected, "{samples} {options} {cells}: {ratio}");
     }
 }
 
