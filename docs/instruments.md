@@ -128,7 +128,31 @@ The cell `^^` does not release the note. It stops the note immediately.
 
 With the last three values, one track can play more than one note at the same time. The cells `^^` and `==` apply only to the newest note.
 
-CAUTION: With `continue`, use a volume envelope without `:sustain` and `:loop`. A new note does not release the previous note, so a sustain or a loop holds that note until the end of the song. The same occurs if there is no volume envelope and the sample has a loop. With `fade=0`, the envelope must also end at 0. To stop notes that continue, use the effect `S70`.
+CAUTION: With `continue`, use a volume envelope without `:sustain` and `:loop`. A new note does not release the previous note, so a sustain or a loop holds that note until the end of the song. The same occurs if there is no volume envelope and the sample has a loop. With `fade=0`, the envelope must also end at 0. To stop notes that continue, use the effect `S70` or the option `duplicate`.
+
+### Duplicate notes
+
+If a track plays the same note many times, the copies that continue add together. The sound becomes louder, and the player can use all its voices. To prevent this, use `duplicate`:
+
+```text
+instrument pluck wave new-note=continue duplicate=note duplicate-action=fade
+```
+
+`duplicate` sets which previous notes of the track are duplicates of a new note:
+
+| Value | Duplicates |
+|---|---|
+| `off` | None. This is the default. |
+| `note` | The same note. Different notes continue. |
+| `sample` | The notes that use the same sample. This is useful for an instrument with more than one sample. |
+| `instrument` | All previous notes. |
+
+`duplicate-action` sets what the new note does to its duplicates: `cut` (default), `release` or `fade`. The results are the same as for `new-note`.
+
+- `new-note` applies to the previous note, and `duplicate-action` applies to all duplicates. If the previous note is a duplicate, the two actions apply.
+- With `new-note=cut`, the previous note stops, so `duplicate` usually has no result.
+- `duplicate-action` without `duplicate` is an error.
+- Each instrument has its own channels, so the check does not find the notes of a different instrument.
 
 ## Random changes
 
