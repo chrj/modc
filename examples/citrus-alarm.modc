@@ -1,0 +1,229 @@
+song "Citrus Alarm" tempo=127 speed=6
+
+// The drums are recordings of real drums. Refer to drums/README.md.
+sample kick    "drums/kick.wav"     volume=52
+sample snare   "drums/snare.wav"    volume=64
+sample ghost   "drums/ghost.wav"    volume=34
+sample hat     "drums/hat.wav"      volume=56 pan=40
+sample open    "drums/hat-open.wav" volume=38 pan=40
+sample ride    "drums/ride.wav"     volume=60 pan=44
+sample high    "drums/tom-high.wav" volume=56 pan=18
+sample mid     "drums/tom-mid.wav"  volume=52 pan=32
+sample low     "drums/tom-low.wav"  volume=56 pan=46
+sample crash   "drums/crash.wav"    volume=30 pan=26
+sample cowbell "drums/cowbell.wav"  volume=34 pan=24
+
+// A bass guitar with fuzz. Refer to bass/README.md.
+sample estring "bass/e-string.wav" volume=40 root=E-2
+sample astring "bass/a-string.wav" volume=40 root=A-2
+sample dstring "bass/d-string.wav" volume=34 root=D#3
+instrument bass estring:..G#2 astring:A-2..C#3 dstring:D-3..
+
+sample wave  "samples/bb-solo.wav"  loop=16856..33712
+sample stab  "samples/bb-stab.wav"  volume=44 root=E-5 pan=22
+sample riser "samples/bb-riser.wav" volume=34
+
+// The `Z` effects in the patterns move the filter. The envelope closes it on each note.
+instrument acid wave volume=19 volume-envelope=0:64,10:44:sustain,16:0 filter-envelope=0:64,14:30 resonance=108
+
+// The pitch goes up and down until the end of the note.
+instrument siren wave volume=9 volume-envelope=0:0,60:64:sustain,180:0 pitch-envelope=0:-5:loop,22:5,44:-5:loop pan-envelope=0:-20:loop,66:20,132:-20:loop cutoff=84 resonance=40
+
+// The break comes through a filter that opens in each half bar.
+pattern wake {
+  kick:    x/Z10 ..x ...x Z14 .x. .x.. | x/Z18 ..x .... x/Z1C .x. ..x. |
+           x/Z20 ..x ...x Z24 .x. .x.. | x/Z28 ..x .... x/Z2C .x. ..x.
+  snare:   Z10 ... x... Z14 ... x..x | Z18 ... x..x Z1C x.. x... |
+           Z20 ... x... Z24 ... x..x | Z28 ... x..x Z2C x.. x...
+  ghost:   Z10 x.. ..x. Z14 x.. .x.. | Z18 .x. .x.. x/Z1C ..x .x.. |
+           Z20 x.. ..x. Z24 x.. .x.. | Z28 .x. .x.. x/Z2C ..x .x..
+  hat:     x/Z10 oxo xoxo x/Z14 oxo xoxo | x/Z18 oxo xoxo x/Z1C oxo xoxo |
+           x/Z20 oxo xoxo x/Z24 oxo xoxo | x/Z28 oxo xoxo x/Z2C oxo xoxo
+}
+
+pattern rise {
+  kick:    x/Z30 ..x ...x Z36 .x. .x.. | x/Z3C ..x .... x/Z42 .x. ..x. |
+           x/Z4A ..x ...x Z52 .x. .x.. | x/Z5C ..x .... x/Z68 .x. ..x.
+  snare:   Z30 ... x... Z36 ... x..x | Z3C ... x..x Z42 x.. x... |
+           Z4A ... x... Z52 ... x..x | Z5C ... x..x Z68 x.x xxxx
+  ghost:   Z30 x.. ..x. Z36 x.. .x.. | Z3C .x. .x.. x/Z42 ..x .x.. |
+           Z4A x.. ..x. Z52 x.. .x.. | Z5C .x. .x.. x/Z68 ... ....
+  hat:     x/Z30 oxo xoxo x/Z36 oxo xoxo | x/Z3C oxo xoxo x/Z42 oxo xoxo |
+           x/Z4A oxo xoxo x/Z52 oxo xoxo | x/Z5C oxo xoxo Z68 ... ....
+  siren:   G-4 ... .... .... .... | .*16 |
+           .*16 | .... .... == ... ....
+}
+
+// The filter is open.
+pattern break1 {
+  crash:   x .*63
+  kick:    x/Z7F ..x ...x ..x. .x.. | x..x .... x.x. ..x. |
+           x..x ...x ..x. .x.. | x..x .... x.x. ....
+  snare:   Z7F ... x... .... x..x | .... x..x .x.. x... |
+           .... x... .... x..x | .... x..x .x.x x.xx
+  ghost:   Z7F x.. ..x. .x.. .x.. | ..x. .x.. x..x .x.. |
+           .x.. ..x. .x.. .x.. | ..x. .x.. x... .x..
+  hat:     Z7F oxo xoxo xoxo xoxo | xoxo xoxo xoxo xo.. |
+           xoxo xoxo xoxo xoxo | xoxo xoxo xoxo xoxo
+  open:    .*16 | .... .... .... ..x. |
+           ^^ ... .... .... .... | .*16
+}
+
+pattern bass1 {
+  kick:    [x..x ...x ..x. .x.. | x..x .... x.x. ..x.]*2
+  snare:   [.... x... .... x..x | .... x..x .x.. x...]*2
+  ghost:   [.x.. ..x. .x.. .x.. | ..x. .x.. x..x .x..]*2
+  hat:     [xoxo xoxo xoxo xoxo | xoxo xoxo xoxo xo..]*2
+  open:    [^^ ... .... .... .... | .... .... .... ..x.]*2
+  bass:    G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . |
+           G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . C-3 . == . F-2 .
+}
+
+// The acid line starts dark. It has the same notes in each bar, and only the filter moves.
+pattern acid1 {
+  crash:   x .*63
+  kick:    x..x ...x ..x. .x.. | x..x .... x.x. ..x. |
+           x..x ...x ..x. .x.. | x..x .... x.x. ....
+  snare:   .... x... .... x..x | .... x..x .x.. x... |
+           .... x... .... x..x | .... x..x .x.x x.xx
+  ghost:   .x.. ..x. .x.. .x.. | ..x. .x.. x..x .x.. |
+           .x.. ..x. .x.. .x.. | ..x. .x.. x... .x..
+  hat:     .oxo xoxo xoxo xoxo | xoxo xoxo xoxo xo.. |
+           xoxo xoxo xoxo xoxo | xoxo xoxo xoxo xoxo
+  open:    .*16 | .... .... .... ..x. |
+           ^^ ... .... .... .... | .*16
+  bass:    G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . |
+           G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . C-3 . == . F-2 .
+  acid:    G-3/Z12 . G-3/Z13 G-4 . G-3 A#3/Z16 . G-3/Z17 . F-4/Z18 G-3 . D-4 A#3/Z1A F-3 | G-3/Z1C . G-3/Z1D G-4 . G-3 A#3/Z1F . G-3/Z20 . F-4/Z22 G-3 . D-4 A#3/Z24 F-3 |
+           G-3/Z25 . G-3/Z27 G-4 . G-3 A#3/Z29 . G-3/Z2A . F-4/Z2B G-3 . D-4 A#3/Z2E F-3 | G-3/Z2F . G-3/Z30 G-4 . G-3 A#3/Z33 . G-3/Z34 . F-4/Z35 G-3 . D-4 A#3/Z37 F-3
+}
+
+pattern acid2 {
+  kick:    [x..x ...x ..x. .x.. | x..x .... x.x. ..x.]*2
+  snare:   [.... x... .... x..x | .... x..x .x.. x...]*2
+  ghost:   [.x.. ..x. .x.. .x.. | ..x. .x.. x..x .x..]*2
+  hat:     [xoxo xoxo xoxo xoxo | xoxo xoxo xoxo xo..]*2
+  open:    [^^ ... .... .... .... | .... .... .... ..x.]*2
+  cowbell: [x... .... ..x. ....]*4
+  bass:    G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . |
+           G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . C-3 . == . F-2 .
+  acid:    G-3/Z38 . G-3/Z39 G-4 . G-3 A#3/Z3B . G-3/Z3D . F-4/Z3E G-3 . D-4 A#3/Z40 F-3 | G-3/Z41 . G-3/Z42 G-4 . G-3 A#3/Z45 . G-3/Z46 . F-4/Z47 G-3 . D-4 A#3/Z49 F-3 |
+           G-3/Z4A . G-3/Z4B G-4 . G-3 A#3/Z4E . G-3/Z4F . F-4/Z50 G-3 . D-4 A#3/Z52 F-3 | G-3/Z53 . G-3/Z55 G-4 . G-3 A#3/Z57 . G-3/Z58 . F-4/Z59 G-3 . D-4 A#3/Z5B F-3
+}
+
+// Only drums and a siren.
+pattern tribal {
+  crash:   x .*63
+  kick:    x... ..x. x... ..x. | x... ..x. x... ..x. |
+           x... ..x. x... ..x. | x... ..x. x... x.x.
+  low:     [..x. ..xx ..x. ...x | ..x. ..xx ..x. ..x.]*2
+  mid:     [.... x... .x.. x... | .... x... .x.x ....]*2
+  high:    [.x.. .... x... .xx. | .x.. .... x... x..x]*2
+  cowbell: [x..x ..x. ..x. x...]*4
+  siren:   .*16 | .... .... D-5 ... .... |
+           .*16 | == ... .... .... ....
+  bass:    == ... .... .... .... | .*16 |
+           .*16 | .*16
+  acid:    == ... .... .... .... | .*16 |
+           .*16 | .*16
+}
+
+// The break in pieces. Q repeats a hit, and O starts it after its attack.
+pattern chop {
+  kick:    x..x ...x ..x. .x.. | x.x. .... x..x ..x. |
+           x..x ..x. .... ..x. | x... x... x..x ....
+  snare:   .... x... . x/Q03 . . x..x | ...x . x/Q02 . . .x.. x.x. |
+           .x.. x... x/Q03 Q00 x/Q03 Q00 .x.. | x/Q04 Q00 . . x/Q04 Q00 . . .... xxxx
+  ghost:   .x.. ..x. ...x .x.. | .x.. x... ..x. .x.. |
+           ..x. .x.. .... x... | .... .... .x.. ....
+  hat:     x . x/Q02 Q00 x.x. x.x. x/Q04 Q00 x . | x.xo x.x. x . x/Q02 Q00 x... |
+           xox. x.x. .... x.x. | .*16
+  high:    .*16 | .*16 |
+           .*16 | ...x .... ..x. ....
+  low:     .*16 | .*16 |
+           .*16 | .... ..xx .... ....
+  cowbell: .*16 | .... .... .... ...x |
+           .*16 | ..x. ...x .... ....
+}
+
+// The acid line is alone. The roll and the riser stop one beat before the drop.
+pattern build {
+  kick:    .*16 | .*16 |
+           x... x... x... x... | x.x. x.x. xxxx ....
+  snare:   .... .... .... x... | .... x... .... x... |
+           x.x. x.x. x.x. x.x. | xxxx xxxx x/Q03 x/Q03 x/Q02 x/Q02 ....
+  acid:    G-3/Z18 . G-3/Z1B G-4 . G-3 A#3/Z21 . G-3/Z24 . F-4/Z27 G-3 . D-4 A#3/Z2D F-3 | G-3/Z30 . G-3/Z33 G-4 . G-3 A#3/Z39 . G-3/Z3C . F-4/Z3F G-3 . D-4 A#3/Z45 F-3 |
+           G-3/Z48 . G-3/Z4B G-4 . G-3 A#3/Z51 . G-3/Z54 . F-4/Z57 G-3 . D-4 A#3/Z5D F-3 | G-3/Z60 . G-3/Z63 G-4 . G-3 A#3/Z69 . G-3/Z6C . F-4/Z6F G-3 == . . .
+  riser:   .*16 | .*16 |
+           C-5 ... .... .... .... | .... .... .... ^^ ...
+  siren:   G-4 ... .... .... .... | .*16 |
+           .*16 | .... .... == ... ....
+}
+
+pattern drop {
+  crash:   [x... .... .... .... | .*16]*2
+  kick:    x..x ...x ..x. .x.. | x..x .... x.x. ..x. |
+           x..x ...x ..x. .x.. | x..x .... x.x. ....
+  snare:   .... x... .... x..x | .... x..x .x.. x... |
+           .... x... .... x..x | .... x..x .x.x x.xx
+  ghost:   .x.. ..x. .x.. .x.. | ..x. .x.. x..x .x.. |
+           .x.. ..x. .x.. .x.. | ..x. .x.. x... .x..
+  ride:    [..x. x.x. x.x. x.x. | x.x. x.x. x.x. x.x.]*2
+  cowbell: [x... .... ..x. ....]*4
+  bass:    G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . |
+           G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . C-3 . == . F-2 .
+  acid:    G-3/Z64 . G-3/Z63 G-4 . G-3 A#3/Z62 . G-3/Z62 . F-4/Z61 G-3 . D-4 A#3/Z60 F-3 | G-3/Z60 . G-3/Z5F G-4 . G-3 A#3/Z5E . G-3/Z5E . F-4/Z5D G-3 . D-4 A#3/Z5C F-3 |
+           G-3/Z5C . G-3/Z5B G-4 . G-3 A#3/Z5A . G-3/Z5A . F-4/Z59 G-3 . D-4 A#3/Z58 F-3 | G-3/Z58 . G-3/Z57 G-4 . G-3 A#3/Z56 . G-3/Z56 . F-4/Z55 G-3 . D-4 A#3/Z54 F-3
+  stab:    G-5 . . . . . . G-5 ^^ . . . . . . . | .*16 |
+           G-5 . . . . . . G-5 ^^ . . . . . . . | . . . . . . . . A#5 . . F-5 . . ^^ .
+}
+
+// The bass moves up for two bars, and the acid line stays on its notes.
+pattern lift {
+  crash:   x .*63
+  kick:    [x..x ...x ..x. .x.. | x..x .... x.x. ..x.]*2
+  snare:   .... x... .... x..x | .... x..x .x.. x... |
+           .... x... .... x..x | .... x..x .x.x xxxx
+  ghost:   .x.. ..x. .x.. .x.. | ..x. .x.. x..x .x.. |
+           .x.. ..x. .x.. .x.. | ..x. .x.. x... ....
+  ride:    ..x. x.x. x.x. x.x. | x.x. x.x. x.x. x.x. |
+           x.x. x.x. x.x. x.x. | x.x. x.x. .... ....
+  cowbell: [x... .... ..x. ....]*4
+  bass:    C-3 . . C-3 == . C-3 . D#3 . == . A#2 . B-2 . | C-3 . . C-3 == . C-3 . D#3 . == . A#2 . B-2 . |
+           D#3 . . D#3 == . D#3 . F-3 . == . D-3 . F-2 . | G-2 . . G-2 == . G-2 . A#2 . C-3 . == . F-2 .
+  acid:    G-3/Z54 . G-3/Z55 G-4 . G-3 A#3/Z57 . G-3/Z58 . F-4/Z58 G-3 . D-4 A#3/Z5A F-3 | G-3/Z5B . G-3/Z5C G-4 . G-3 A#3/Z5E . G-3/Z5F . F-4/Z60 G-3 . D-4 A#3/Z61 F-3 |
+           G-3/Z62 . G-3/Z63 G-4 . G-3 A#3/Z65 . G-3/Z66 . F-4/Z67 G-3 . D-4 A#3/Z68 F-3 | G-3/Z69 . G-3/Z6A G-4 . G-3 A#3/Z6C . G-3/Z6D . F-4/Z6E G-3 . D-4 A#3/Z70 F-3
+  stab:    C-6 . . . . . . C-6 ^^ . . . . . . . | .*16 |
+           A#5 . . . . . . A#5 ^^ . . . . . . . | .*16
+  siren:   G-5 ... .... .... .... | .*16 |
+           .*16 | == ... .... .... ....
+}
+
+// The filter closes again.
+pattern sleep {
+  crash:   x .*63
+  kick:    x/Z70 ..x ...x Z60 .x. .x.. | x/Z50 ..x .... x/Z44 .x. ..x. |
+           x/Z38 ..x ...x Z2C .x. .x.. | x/Z20 ..x .... x/Z14 .x. ..x.
+  snare:   Z70 ... x... Z60 ... x..x | Z50 ... x..x Z44 x.. x... |
+           Z38 ... x... Z2C ... x..x | Z20 ... x..x Z14 x.. x...
+  ghost:   Z70 x.. ..x. Z60 x.. .x.. | Z50 .x. .x.. x/Z44 ..x .x.. |
+           Z38 x.. ..x. Z2C x.. .x.. | Z20 .x. .x.. x/Z14 ..x .x..
+  hat:     Z70 oxo xoxo x/Z60 oxo xoxo | x/Z50 oxo xoxo x/Z44 oxo xoxo |
+           x/Z38 oxo xoxo x/Z2C oxo xoxo | x/Z20 oxo xoxo x/Z14 oxo xoxo
+  bass:    G-2 . . G-2 == . G-2 . A#2 . == . F-2 . F#2 . | G-2 . . G-2 == . G-2 . A#2 . C-3 . == . F-2 . |
+           == ... .... .... .... | .*16
+  acid:    G-3/Z5A . G-3/Z58 G-4 . G-3 A#3/Z53 . G-3/Z50 . F-4/Z4E G-3 . D-4 A#3/Z49 F-3 | G-3:52/Z47 . G-3:52/Z44 G-4:52 . G-3:52 A#3:52/Z3F . G-3:52/Z3D . F-4:52/Z3B G-3:52 . D-4:52 A#3:52/Z36 F-3:52 |
+           G-3:36/Z33 . G-3:36/Z31 G-4:36 . G-3:36 A#3:36/Z2C . G-3:36/Z2A . F-4:36/Z27 G-3:36 . D-4:36 A#3:36/Z23 F-3:36 | G-3:20/Z20 . G-3:20/Z1E G-4:20 . G-3:20 A#3:20/Z19 . G-3:20/Z16 . F-4:20/Z14 G-3:20 . D-4:20 A#3:20/Z0F F-3:20
+}
+
+pattern end rows=32 {
+  kick:    x/Z7F ... .... .... .... | .*16
+  crash:   x .*31
+  bass:    G-2 ... .... == ... .... | .*16
+  acid:    == ... .... .... .... | .*16
+  stab:    G-5 ... ^^ ... .... .... | .*16
+  cowbell: .*16 | .... x... .... ....
+}
+
+order wake rise break1 bass1 acid1 acid2 tribal chop
+order build drop lift drop sleep end

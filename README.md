@@ -23,6 +23,7 @@ ffplay examples/winter.it
 | `examples/winter.modc` | Arpeggio chords and an echo |
 | `examples/instrument-demo.modc` | Six instruments from one sample: envelopes, filter sweeps, releases and overlapping notes |
 | `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums, a bass with one sample for each string, note slides, vibrato and volume slides |
+| `examples/citrus-alarm.modc` | A breakbeat with quiet snare notes, a drum solo with repeated hits, and filter sweeps on drums and on an acid line |
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 
