@@ -6,7 +6,7 @@ If the output file has the extension `.xm`, modc writes a FastTracker 2 module:
 modc song.modc -o song.xm
 ```
 
-XM does not have all the features of Impulse Tracker. modc does not remove or change a part of the song silently. If XM cannot contain a part, modc shows an error with its position, and does not write the module.
+XM does not have all the features of Impulse Tracker. If XM cannot contain a part of the song, modc shows an error with its position, and does not write the module.
 
 ## Limits
 
@@ -54,11 +54,19 @@ These options have no equivalent: `new-note` (other than `cut`), `duplicate`, `v
 
 ## Differences in the sound
 
-XM can contain these effects, but the sound is not fully the same:
+XM can contain these effects, but the sound is not fully the same. modc writes them, and shows one warning for each kind of difference, at the first use. With `--strict`, each use is an error:
 
-- **Vibrato and tremolo:** in XM, the wave does not move on the first tick of a row. At speed 6, a cycle is 20% longer than in IT. The vibrato also starts in the opposite direction.
-- **Arpeggio:** if the speed is not a multiple of 3, the notes have a different order and different lengths.
-- **Pitch:** a player rounds the pitch of a sample to 1/16 semitone. The largest error is 3 cents.
+```sh
+modc song.modc -o song.xm --strict
+```
+
+- **Vibrato and tremolo (`H`, `U`, `K`, `R`):** in XM, the wave does not move on the first tick of a row. At speed 6, a cycle is 20% longer than in IT. The vibrato also starts in the opposite direction.
+- **Arpeggio (`J`):** if the speed is not a multiple of 3, the notes have a different order and different lengths. If all speeds in the song are multiples of 3, the arpeggio is the same.
+
+Two small differences are possible in each module, also with `--strict`:
+
+- A player rounds the pitch of a sample to 1/16 semitone. The largest error is 3 cents.
+- modc rounds the volume envelope if the instrument has the option `volume`.
 
 ## The source of the numbers
 

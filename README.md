@@ -26,9 +26,11 @@ ffplay examples/winter.it
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 
-Usage: `modc SONG.modc [-o MODULE] [--deny-warnings] [--watch [--play COMMAND]]`
+Usage: `modc SONG.modc [-o MODULE] [--strict] [--deny-warnings] [--watch [--play COMMAND]]`
 
 The extension of `MODULE` selects the format: `.it` or `.xm`. Without `-o`, modc writes an IT module. For the limits of XM, refer to [XM modules](docs/xm.md).
+
+In XM, vibrato and some other effects do not sound fully the same as in IT. modc writes them and shows a warning. With `--strict`, modc shows an error for each of them and does not write the module.
 
 ## Errors
 
@@ -53,6 +55,7 @@ song.modc:4:9: warning: the note `C-3` continues after the end of the song. Stop
 |---|---|
 | No track uses a sample. | The module contains the data of the sample. |
 | The `order` line does not contain a pattern. | The pattern does not play. |
+| An effect has a different sound in the format of the module. | The module contains the effect. Refer to [XM modules](docs/xm.md#differences-in-the-sound). |
 | A note of a sample with a loop has no end before the end of the song. | The note continues, for example when the player repeats the song. |
 
 A note has an end if `^^` or `==` stops it, if its volume decreases to 0, or if the envelope or the fade-out of its instrument ends it. There is no warning for a note if the song goes back to a previous entry of the order with `jump(1)`.
