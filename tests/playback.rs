@@ -171,6 +171,8 @@ fn a_warning_for_an_endless_note_agrees_with_the_audio() {
         ("s: x ^^ .*30", false),
         // A cut on a tick that the row does not have.
         ("s: x ^^/SD6 .*30", true),
+        // A cut in the second half of the last row.
+        ("s: x .*30 ./SC4", false),
         ("s: x D04*4 .*27", false),
         // A glide to a note sets the volume of the sample again.
         ("s: x D04*2 E-5/G10 .*28", true),
@@ -180,7 +182,10 @@ fn a_warning_for_an_endless_note_agrees_with_the_audio() {
     ];
     for (tracks, continues) in cases {
         let song = song("", tracks);
-        let is_audible = peak(row(&play(&directory, &song), 31)) > 0.001;
+        let audio = play(&directory, &song);
+        // A note that continues is audible in the fade-out. The first 10 ms can contain the end of
+        // a note that stops in the last row.
+        let is_audible = peak(&audio[32 * ROW + 480..]) > 0.001;
         let has_warning = !modc::warnings(&song).unwrap().is_empty();
         assert_eq!(
             (is_audible, has_warning),
