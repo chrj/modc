@@ -79,9 +79,11 @@ impl Level {
         (value <= 64).then_some(Level(value))
     }
 
-    /// Multiplies the level by `by / full`. The result is not more than 64.
+    /// Multiplies the level by `by / full`. The result is not more than 64. If `full` is 0, there
+    /// is no proportion, and the level is a part of 64.
     pub fn scale(self, by: Level, full: Level) -> Level {
-        let full = u32::from(full.0.max(1));
+        let full = if full == Level::MIN { Level::MAX } else { full };
+        let full = u32::from(full.0);
         let value = (u32::from(self.0) * u32::from(by.0) + full / 2) / full;
         u8::try_from(value)
             .ok()
@@ -284,7 +286,7 @@ mod tests {
             (40, 14, 40, 14),
             (20, 14, 40, 7),
             (64, 14, 10, 64),
-            (9, 14, 0, 64),
+            (9, 14, 0, 2),
             (1, 1, 64, 0),
         ];
         for (level, by, full, expected) in cases {

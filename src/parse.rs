@@ -868,7 +868,14 @@ fn split_header<'a, 'b>(
             )));
         }
         if end.is_some() {
-            return Ok((Some(header), &rest[index + 1..]));
+            let cells = &rest[index + 1..];
+            return match cells
+                .first()
+                .filter(|word| track_option(word.text).is_some())
+            {
+                Some(option) => Err(option.error(COLON_USAGE)),
+                None => Ok((Some(header), cells)),
+            };
         }
     }
     Err(rest[rest.len() - 1].error(COLON_USAGE))
@@ -934,8 +941,8 @@ fn echo_steps(steps: &[Step], echo: Echo) -> Vec<Step> {
     let stop = lost
         .iter()
         .rev()
-        .find_map(|step| step.cell.event)
-        .filter(|event| !matches!(event, Event::Play(_)));
+        .filter_map(|step| step.cell.event)
+        .find(|event| !matches!(event, Event::Play(_)));
     if let (Some(event), Some(last)) = (stop, out.last_mut()) {
         *last = Step {
             cell: Cell {
@@ -2194,7 +2201,7 @@ mod tests {
 
     #[test]
     fn makes_an_echo() {
-        let cases: [(&str, &str, &[&str]); 6] = [
+        let cases: [(&str, &str, &[&str]); 7] = [
             (
                 "i echo=3,14",
                 "C-5 . D-5/H84 .*29",
@@ -2212,6 +2219,12 @@ mod tests {
                 "i echo=2,14",
                 ".*28 C-5 D-5 . ^^",
                 &[".*28 C-5 D-5 . ^^", ".*30 C-5:14 ^^"],
+            ),
+            // A note after the stop does not keep the echo of the previous note.
+            (
+                "i echo=2,14",
+                "C-5 .*29 ^^ E-5",
+                &["C-5 .*29 ^^ E-5", ". . C-5:14 .*28 ^^"],
             ),
             (
                 "i chords=arpeggio echo=1,10",
@@ -2264,6 +2277,10 @@ mod tests {
             (
                 "i: echo=3,14",
                 "6:4: write the option before the colon: `i echo=3,14:`",
+            ),
+            (
+                "i chords=channels: echo=3,14",
+                "6:20: write a colon after the last option",
             ),
             ("i echo=3,14 x", "6:13: write a colon after the last option"),
         ];
