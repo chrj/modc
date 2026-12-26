@@ -2,6 +2,7 @@
 
 #![warn(missing_docs)]
 
+mod chord;
 mod effect;
 mod it;
 mod parse;

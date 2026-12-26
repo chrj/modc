@@ -44,6 +44,12 @@ impl Note {
             .then(|| Note((octave - b'0') * 12 + semitone))
     }
 
+    /// Gives the note that is `semitones` higher, if there is one.
+    pub fn up(self, semitones: u8) -> Option<Note> {
+        let number = self.0.checked_add(semitones)?;
+        (number <= Note::MAX.0).then_some(Note(number))
+    }
+
     pub fn number(self) -> u8 {
         self.0
     }

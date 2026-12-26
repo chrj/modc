@@ -183,7 +183,7 @@ sample wave "samples/bb-solo.wav" loop=16856..33712
 instrument pad wave volume=11 volume-envelope=0:0,48:64:sustain,150:0 filter-envelope=0:12,96:52:sustain,150:10 cutoff=100 new-note=release
 ```
 
-The volume and the filter open slowly. With `new-note=release`, the old chord decreases while the new chord increases. For a chord, write one track for each note.
+The volume and the filter open slowly. With `new-note=release`, the old chord decreases while the new chord increases. To play a chord, use a track with [`chords=channels`](../README.md#chords).
 
 ### Pluck
 

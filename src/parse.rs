@@ -4,6 +4,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::str::FromStr;
 
+use crate::chord::Chord;
 use crate::effect::Effect;
 use crate::song::{
     Cell, Envelope, Event, Instrument, Level, Loop, NewNote, Note, Pattern, Point, Sample, Song,
@@ -114,10 +115,36 @@ impl<'a> Word<'a> {
     }
 }
 
+/// How a track plays its chords.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChordMode {
+    /// One channel changes between the notes on each tick.
+    Arpeggio,
+    /// Each note has its own channel.
+    Channels,
+}
+
+/// One row of a track in the source text. A cell with a chord plays its root note.
+#[derive(Debug, Clone, Default)]
+struct Step {
+    cell: Cell,
+    chord: Option<Chord>,
+}
+
+impl From<Cell> for Step {
+    fn from(cell: Cell) -> Step {
+        Step { cell, chord: None }
+    }
+}
+
 struct OpenTrack {
     source: Source,
     at: Position,
-    cells: Vec<Cell>,
+    /// `None` if the track does not permit chords.
+    chords: Option<ChordMode>,
+    /// The event for a channel that has no note in the subsequent chord.
+    stop: Event,
+    steps: Vec<Step>,
     /// The brackets that are open, with the index of the first cell in each.
     groups: Vec<(Position, usize)>,
 }
@@ -126,7 +153,7 @@ struct OpenPattern {
     at: Position,
     name: String,
     rows: usize,
-    tracks: Vec<Track>,
+    tracks: Vec<OpenTrack>,
     current: Option<OpenTrack>,
 }
 
@@ -135,7 +162,7 @@ struct Parser {
     header: Option<(String, u8, u8)>,
     samples: Vec<Sample>,
     instruments: Vec<Instrument>,
-    patterns: Vec<Pattern>,
+    patterns: Vec<OpenPattern>,
     order: Vec<usize>,
     open: Option<OpenPattern>,
 }
@@ -398,27 +425,23 @@ impl Parser {
                 return Err(extra.error("a line with `}` must contain nothing else"));
             }
             open.close_track()?;
-            self.patterns.push(Pattern {
-                name: open.name,
-                rows: open.rows,
-                tracks: open.tracks,
-            });
+            self.patterns.push(open);
             return Ok(());
         }
 
-        let continued = match first.text.strip_suffix(':') {
-            Some(name) => {
-                open.close_track()?;
-                open.current = Some(OpenTrack {
-                    source: self.find_source(first, name)?,
-                    at: first.at,
-                    cells: Vec::new(),
-                    groups: Vec::new(),
-                });
-                None
-            }
-            None => Some(first),
-        };
+        let (header, cells) = split_header(first, rest)?;
+        if let Some((name, chords)) = header {
+            open.close_track()?;
+            let source = self.find_source(first, name)?;
+            open.current = Some(OpenTrack {
+                source,
+                at: first.at,
+                chords,
+                stop: self.stop_event(source),
+                steps: Vec::new(),
+                groups: Vec::new(),
+            });
+        }
         let Some(track) = open.current.as_mut() else {
             return Err(first.error(
                 "start the track with the name of a sample or an instrument: `kick: x...`",
@@ -434,11 +457,24 @@ impl Parser {
                 }
             }
         };
-        for word in continued.iter().chain(rest) {
+        if header.is_none() {
+            track.add(first, sound)?;
+        }
+        for word in cells {
             track.add(*word, sound)?;
         }
         self.open = Some(open);
         Ok(())
+    }
+
+    /// The event that stops a note in the way that is nearest to the `new-note` option.
+    fn stop_event(&self, source: Source) -> Event {
+        match source {
+            Source::Instrument(index) if self.instruments[index].new_note != NewNote::Cut => {
+                Event::Release
+            }
+            _ => Event::Cut,
+        }
     }
 
     fn order(&mut self, keyword: Word, rest: &[Word]) -> Result<(), Error> {
@@ -515,7 +551,7 @@ impl Parser {
             speed,
             samples: self.samples,
             instruments: self.instruments,
-            patterns: self.patterns,
+            patterns: divide_tracks(self.patterns),
             order: self.order,
         })
     }
@@ -529,18 +565,15 @@ impl OpenPattern {
         if let Some((at, _)) = track.groups.last() {
             return Err(at.error("this `[` has no `]`"));
         }
-        if track.cells.len() != self.rows {
+        if track.steps.len() != self.rows {
             return Err(track.at.error(format!(
                 "the track has {} rows, but the pattern `{}` has {}",
-                track.cells.len(),
+                track.steps.len(),
                 self.name,
                 self.rows
             )));
         }
-        self.tracks.push(Track {
-            source: track.source,
-            cells: track.cells,
-        });
+        self.tracks.push(track);
         Ok(())
     }
 }
@@ -551,7 +584,7 @@ impl OpenTrack {
             return Ok(());
         }
         if word.text == "[" {
-            self.groups.push((word.at, self.cells.len()));
+            self.groups.push((word.at, self.steps.len()));
             return Ok(());
         }
         let (text, count) = word.repeat(MAX_ROWS)?;
@@ -562,25 +595,232 @@ impl OpenTrack {
                 .ok_or_else(|| word.error("this `]` has no `[`"))?;
             start
         } else {
-            let start = self.cells.len();
-            let cells = parse_cells(word, text, sound)?;
-            for event in cells.iter().filter_map(|cell| cell.event) {
-                check_event(word, event, sound)?;
+            let start = self.steps.len();
+            let steps = parse_steps(word, text, sound)?;
+            for step in &steps {
+                if let Some(event) = step.cell.event {
+                    check_event(word, event, sound)?;
+                }
+                if let Some(chord) = &step.chord {
+                    self.check_chord(word, chord, step.cell, sound)?;
+                }
             }
-            self.cells.extend(cells);
+            self.steps.extend(steps);
             start
         };
 
-        let length = self.cells.len() - start;
+        let length = self.steps.len() - start;
         if start + length * count > MAX_ROWS {
             return Err(word.error(format!(
                 "the track has more than {MAX_ROWS} rows. Divide it into more patterns"
             )));
         }
         for _ in 1..count {
-            self.cells.extend_from_within(start..start + length);
+            self.steps.extend_from_within(start..start + length);
         }
         Ok(())
+    }
+
+    fn check_chord(
+        &self,
+        word: Word,
+        chord: &Chord,
+        cell: Cell,
+        sound: Sound,
+    ) -> Result<(), Error> {
+        match self.chords {
+            None => Err(word.error(
+                "this track does not permit chords. Write `chords=channels` or `chords=arpeggio` after the name of the track: `lead chords=channels: C-5maj`",
+            )),
+            Some(ChordMode::Arpeggio) if cell.effect.is_some() => Err(word.error(
+                "a chord in an arpeggio uses the effect of the cell. Remove the effect, or use `chords=channels`",
+            )),
+            Some(ChordMode::Arpeggio) if arpeggio(chord).is_none() => Err(word.error(format!(
+                "the chord has {} notes, but an arpeggio has a limit of 3. Use `chords=channels`",
+                chord.notes().len()
+            ))),
+            Some(ChordMode::Arpeggio) => Ok(()),
+            Some(ChordMode::Channels) => chord
+                .notes()
+                .iter()
+                .try_for_each(|&note| check_event(word, Event::Play(note), sound)),
+        }
+    }
+}
+
+/// The name of a track and its `chords` option.
+type Header<'a> = (&'a str, Option<ChordMode>);
+
+/// Divides a line into the header of a track and its cells. If the line continues a track, it
+/// has no header, and `first` is a cell.
+fn split_header<'a, 'b>(
+    first: Word<'a>,
+    rest: &'b [Word<'a>],
+) -> Result<(Option<Header<'a>>, &'b [Word<'a>]), Error> {
+    if let Some(name) = first.text.strip_suffix(':') {
+        if let Some(option) = rest.first().filter(|word| word.text.starts_with("chords=")) {
+            return Err(option.error(format!(
+                "write the option before the colon: `{name} {}:`",
+                option.text.trim_end_matches(':')
+            )));
+        }
+        return Ok((Some((name, None)), rest));
+    }
+    let Some((word, cells)) = rest.split_first() else {
+        return Ok((None, rest));
+    };
+    // The cell `==` has no text before its first `=`.
+    let (option, value) = match word.text.split_once('=') {
+        Some((option, value)) if !option.is_empty() => (option, value),
+        _ => return Ok((None, rest)),
+    };
+    if option != "chords" {
+        return Err(word.error(format!("unknown track option `{option}`. Use `chords`")));
+    }
+    let value = value.strip_suffix(':').ok_or_else(|| {
+        word.error("write a colon after the option: `lead chords=channels: C-5maj`")
+    })?;
+    let mode = match value {
+        "arpeggio" => ChordMode::Arpeggio,
+        "channels" => ChordMode::Channels,
+        other => {
+            return Err(word.error(format!(
+                "`{other}` is not a way to play chords. Use `arpeggio` or `channels`"
+            )))
+        }
+    };
+    Ok((Some((first.text, Some(mode))), cells))
+}
+
+/// The arpeggio effect of a chord with three notes.
+fn arpeggio(chord: &Chord) -> Option<Effect> {
+    match *chord.intervals() {
+        [_, second, third] => Effect::arpeggio(second, third),
+        _ => None,
+    }
+}
+
+/// Writes the arpeggio effect on each row, from a chord to the next note or cut. An effect in
+/// the source text replaces the arpeggio on its row.
+fn play_arpeggios(steps: &[Step]) -> Vec<Cell> {
+    let mut current = None;
+    steps
+        .iter()
+        .map(|step| {
+            match step.cell.event {
+                Some(Event::Play(_)) => current = step.chord.as_ref().and_then(arpeggio),
+                Some(Event::Cut) => current = None,
+                Some(Event::Release) | None => {}
+            }
+            Cell {
+                effect: step.cell.effect.or(current),
+                ..step.cell
+            }
+        })
+        .collect()
+}
+
+/// Divides the tracks of all patterns into channels.
+///
+/// If a track has `chords=channels`, it has the same number of channels in each pattern. Thus a
+/// small chord can stop the notes of a large chord in the previous pattern.
+fn divide_tracks(patterns: Vec<OpenPattern>) -> Vec<Pattern> {
+    let channels = |source: Source, copy: usize| {
+        patterns
+            .iter()
+            .filter_map(|pattern| {
+                pattern
+                    .tracks
+                    .iter()
+                    .filter(|t| t.source == source)
+                    .nth(copy)
+            })
+            .filter(|track| track.chords == Some(ChordMode::Channels))
+            .flat_map(|track| &track.steps)
+            .filter_map(|step| step.chord.as_ref())
+            .map(|chord| chord.notes().len())
+            .max()
+            .unwrap_or(1)
+    };
+    patterns
+        .iter()
+        .map(|pattern| {
+            let mut tracks = Vec::new();
+            for (index, track) in pattern.tracks.iter().enumerate() {
+                let source = track.source;
+                let earlier = &pattern.tracks[..index];
+                let copy = earlier.iter().filter(|t| t.source == source).count();
+                let cells = match track.chords {
+                    Some(ChordMode::Channels) => {
+                        divide_chords(&track.steps, track.stop, channels(source, copy))
+                    }
+                    Some(ChordMode::Arpeggio) => vec![play_arpeggios(&track.steps)],
+                    None => vec![track.steps.iter().map(|step| step.cell).collect()],
+                };
+                tracks.extend(cells.into_iter().map(|cells| Track { source, cells }));
+            }
+            Pattern {
+                name: pattern.name.clone(),
+                rows: pattern.rows,
+                tracks,
+            }
+        })
+        .collect()
+}
+
+/// Makes the cells of each channel. `stop` ends the previous note of a channel if the new chord
+/// has no note for it.
+fn divide_chords(steps: &[Step], stop: Event, channels: usize) -> Vec<Vec<Cell>> {
+    let mut out = vec![Vec::with_capacity(steps.len()); channels];
+    // The number of channels that play. At the start, a chord of the previous pattern can
+    // continue on all of them.
+    let mut active = channels;
+    for step in steps {
+        let playing = match (step.cell.event, &step.chord) {
+            (Some(Event::Play(_)), Some(chord)) => chord.notes().len(),
+            (Some(Event::Play(_)), None) => 1,
+            _ => active,
+        };
+        for (channel, cells) in out.iter_mut().enumerate() {
+            cells.push(if channel == 0 {
+                step.cell
+            } else if channel < playing {
+                playing_cell(step, channel)
+            } else {
+                stopped_cell(step.cell, (channel < active).then_some(stop))
+            });
+        }
+        active = match step.cell.event {
+            Some(Event::Cut) => 0,
+            _ => playing,
+        };
+    }
+    out
+}
+
+/// The cell of a channel after the first, if the channel plays a note of the chord.
+fn playing_cell(step: &Step, channel: usize) -> Cell {
+    let note = step
+        .chord
+        .as_ref()
+        .and_then(|chord| chord.notes().get(channel));
+    Cell {
+        event: note.copied().map(Event::Play).or(step.cell.event),
+        volume: step.cell.volume,
+        // On more than one channel, a slide of the tempo or the song volume is too large.
+        effect: step.cell.effect.filter(|effect| !effect.is_global()),
+    }
+}
+
+/// The cell of a channel that has no note in the chord. The volume and most effects do not
+/// apply, because a released note can continue to sound.
+fn stopped_cell(cell: Cell, stop: Option<Event>) -> Cell {
+    Cell {
+        event: stop,
+        volume: None,
+        effect: cell
+            .effect
+            .filter(|effect| effect.is_channel_setting() || (stop.is_some() && effect.is_delay())),
     }
 }
 
@@ -610,7 +850,7 @@ fn check_event(word: Word, event: Event, sound: Sound) -> Result<(), Error> {
 }
 
 /// Parses one word of a track. A word such as `x..o` has one cell for each character.
-fn parse_cells(word: Word, text: &str, sound: Sound) -> Result<Vec<Cell>, Error> {
+fn parse_steps(word: Word, text: &str, sound: Sound) -> Result<Vec<Step>, Error> {
     let sample = match sound {
         Sound::Sample(sample) => Some(sample),
         Sound::Instrument(_, sample) => sample,
@@ -621,9 +861,12 @@ fn parse_cells(word: Word, text: &str, sound: Sound) -> Result<Vec<Cell>, Error>
             "`x` and `o` play the root note of a sample, but this instrument has more than one sample. Write a note: `C-3`",
         ));
     }
-    let steps: Option<Vec<Cell>> = text.chars().map(|step| parse_step(step, sample)).collect();
+    let steps: Option<Vec<Step>> = text
+        .chars()
+        .map(|step| parse_step(step, sample).map(Step::from))
+        .collect();
     match steps {
-        Some(cells) if !cells.is_empty() => Ok(cells),
+        Some(steps) if !steps.is_empty() => Ok(steps),
         _ => Ok(vec![parse_cell(word, text, sample)?]),
     }
 }
@@ -646,13 +889,14 @@ fn parse_step(step: char, sample: Option<&Sample>) -> Option<Cell> {
 }
 
 /// Parses `event:volume/effect`. Each part is optional, but one part must be there.
-fn parse_cell(word: Word, text: &str, sample: Option<&Sample>) -> Result<Cell, Error> {
+fn parse_cell(word: Word, text: &str, sample: Option<&Sample>) -> Result<Step, Error> {
     let named = !text.contains('/') && Effect::is_named(text);
     if named || Effect::parse(text).is_some() {
         return Ok(Cell {
             effect: Some(parse_effect(word, text)?),
             ..Cell::default()
-        });
+        }
+        .into());
     }
 
     let (text, effect) = match text.split_once('/') {
@@ -662,6 +906,11 @@ fn parse_cell(word: Word, text: &str, sample: Option<&Sample>) -> Result<Cell, E
     let (event, volume) = match text.split_once(':') {
         Some((event, volume)) => (event, Some(word.level(volume)?)),
         None => (text, None),
+    };
+    let chord = parse_chord(word, event)?;
+    let note = match &chord {
+        Some(chord) => Some(chord.root()),
+        None => Note::parse(event),
     };
     let base = match event {
         "" if volume.is_none() && effect.is_none() => {
@@ -682,19 +931,36 @@ fn parse_cell(word: Word, text: &str, sample: Option<&Sample>) -> Result<Cell, E
             .and_then(|step| parse_step(step, sample))
             .unwrap_or_default(),
         _ => Cell {
-            event: Some(Event::Play(Note::parse(event).ok_or_else(|| {
+            event: Some(Event::Play(note.ok_or_else(|| {
                 word.error(format!(
-                    "unknown cell `{event}`. Use a note (`C-5`), `x`, `o`, `^^`, `==`, `.` or an effect (`A02` or `speed(2)`)"
+                    "unknown cell `{event}`. Use a note (`C-5`), a chord (`C-5maj`), `x`, `o`, `^^`, `==`, `.` or an effect (`A02` or `speed(2)`)"
                 ))
             })?)),
             ..Cell::default()
         },
     };
-    Ok(Cell {
-        event: base.event,
-        volume: volume.or(base.volume),
-        effect,
+    Ok(Step {
+        cell: Cell {
+            event: base.event,
+            volume: volume.or(base.volume),
+            effect,
+        },
+        chord,
     })
+}
+
+/// Parses a note with a type of chord: `C-5maj`. Gives `None` if the text does not start with a
+/// note, or if there is no text after the note.
+fn parse_chord(word: Word, text: &str) -> Result<Option<Chord>, Error> {
+    let Some((root, kind)) = text.split_at_checked(3) else {
+        return Ok(None);
+    };
+    match Note::parse(root) {
+        Some(root) if !kind.is_empty() => Chord::new(root, kind)
+            .map(Some)
+            .map_err(|reason| word.error(reason)),
+        _ => Ok(None),
+    }
 }
 
 fn parse_effect(word: Word, text: &str) -> Result<Effect, Error> {
@@ -1174,6 +1440,246 @@ mod tests {
             error.starts_with("5:6: `==` releases a note of an instrument"),
             "{error}"
         );
+    }
+
+    /// Gives the cells of each channel that a track uses. `x` has the note `A-4`.
+    fn channels(sound: &str, header: &str, track: &str) -> Result<Vec<Vec<Cell>>, String> {
+        parse(&format!(
+            "song \"T\"\nsample s \"s.wav\" root=A-4\ninstrument i s {sound}\npattern p rows=32 {{\n{header}: {track}\n}}\norder p"
+        ))
+        .map(|song| song.patterns[0].tracks.iter().map(|track| track.cells.clone()).collect())
+        .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn plays_a_chord_as_an_arpeggio() {
+        let cases = [
+            ("A-4min .*31", "A-4/J37 J37*31"),
+            // A note and a cut end the arpeggio. A release does not.
+            ("C-5maj:20 . C-5 . .*28", "C-5:20/J47 J47 C-5 . .*28"),
+            ("C-5maj ^^ .*30", "C-5/J47 ^^ .*30"),
+            ("C-5sus4 == .*30", "C-5/J57 ==/J57 J57*30"),
+            // An effect replaces the arpeggio on its row.
+            ("C-5dim D04 :9 .*29", "C-5/J36 D04 :9/J36 J36*29"),
+            ("[C-5aug . x .]*8", "[C-5/J48 J48 x .]*8"),
+        ];
+        for (track, expected) in cases {
+            assert_eq!(
+                channels("", "i chords=arpeggio", track),
+                channels("", "i", expected),
+                "{track}"
+            );
+        }
+    }
+
+    #[test]
+    fn plays_a_chord_on_more_than_one_channel() {
+        let cases: [(&str, &[&str]); 6] = [
+            ("C-5min .*31", &["C-5 .*31", "D#5 .*31", "G-5 .*31"]),
+            (
+                "C-5maj7:20/H84 . .*30",
+                &[
+                    "C-5:20/H84 .*31",
+                    "E-5:20/H84 .*31",
+                    "G-5:20/H84 .*31",
+                    "B-5:20/H84 .*31",
+                ],
+            ),
+            // Cells without a note apply to all channels.
+            (
+                "C-5maj :9 D04 == ^^ .*27",
+                &[
+                    "C-5 :9 D04 == ^^ .*27",
+                    "E-5 :9 D04 == ^^ .*27",
+                    "G-5 :9 D04 == ^^ .*27",
+                ],
+            ),
+            // A channel without a new note stops.
+            (
+                "C-5maj x:9/H84 .*30",
+                &["C-5 A-4:9/H84 .*30", "E-5 ^^ .*30", "G-5 ^^ .*30"],
+            ),
+            // An effect on the full song is on one channel only.
+            (
+                "C-5maj/T01 W01 .*30",
+                &["C-5/T01 W01 .*30", "E-5 .*31", "G-5 .*31"],
+            ),
+            ("C-5 .*31", &["C-5 .*31"]),
+        ];
+        for (track, expected) in cases {
+            let expected: Vec<Vec<Cell>> = expected
+                .iter()
+                .flat_map(|track| channels("", "i", track).unwrap())
+                .collect();
+            assert_eq!(
+                channels("", "i chords=channels", track),
+                Ok(expected),
+                "{track}"
+            );
+        }
+    }
+
+    #[test]
+    fn applies_a_cell_only_to_the_channels_that_play() {
+        let cases: [(&str, &[&str]); 6] = [
+            // The notes that a smaller chord releases keep their volume and pitch.
+            (
+                "C-5maj D-5 :40 D04 H84 == ^^ .*25",
+                &[
+                    "C-5 D-5 :40 D04 H84 == ^^ .*25",
+                    "E-5 == .*30",
+                    "G-5 == .*30",
+                ],
+            ),
+            // A channel stops one time. The first note also stops a chord of the previous pattern.
+            (
+                "[C-5 .]*2 C-5maj .*27",
+                &["[C-5 .]*2 C-5 .*27", "== .*3 E-5 .*27", "== .*3 G-5 .*27"],
+            ),
+            // Before the first note, a chord of the previous pattern can play.
+            (
+                ":20 ^^ :30 C-5maj .*28",
+                &[
+                    ":20 ^^ :30 C-5 .*28",
+                    ":20 ^^ . E-5 .*28",
+                    ":20 ^^ . G-5 .*28",
+                ],
+            ),
+            // A released chord keeps its channels.
+            (
+                "C-5maj == :20 D-5 .*28",
+                &[
+                    "C-5 == :20 D-5 .*28",
+                    "E-5 == :20 == .*28",
+                    "G-5 == :20 == .*28",
+                ],
+            ),
+            // The settings of a channel also apply to the next chord.
+            (
+                "C-5maj D-5/M20 :9/X80 Z40 S71 .*27",
+                &[
+                    "C-5 D-5/M20 :9/X80 Z40 S71 .*27",
+                    "E-5 ==/M20 X80 Z40 S71 .*27",
+                    "G-5 ==/M20 X80 Z40 S71 .*27",
+                ],
+            ),
+            // A late note stops the other channels at the same time.
+            (
+                "C-5maj D-5/SD2 C-5maj D-5/S70 .*28",
+                &[
+                    "C-5 D-5/SD2 C-5 D-5/S70 .*28",
+                    "E-5 ==/SD2 E-5 ==/S70 .*28",
+                    "G-5 ==/SD2 G-5 ==/S70 .*28",
+                ],
+            ),
+        ];
+        for (track, expected) in cases {
+            let sound = "new-note=release";
+            let expected: Vec<Vec<Cell>> = expected
+                .iter()
+                .flat_map(|track| channels(sound, "i", track).unwrap())
+                .collect();
+            assert_eq!(
+                channels(sound, "i chords=channels", track),
+                Ok(expected),
+                "{track}"
+            );
+        }
+    }
+
+    #[test]
+    fn stops_the_chord_of_a_different_pattern() {
+        let song = parse(concat!(
+            "song \"T\"\nsample s \"s.wav\"\n",
+            "pattern a rows=32 {\ns chords=channels: A-4min7 .*31\n}\n",
+            "pattern b rows=32 {\ns chords=channels: F-4maj .*31\ns: x .*31\n}\n",
+            "order a b",
+        ))
+        .unwrap();
+        let first: Vec<_> = song.patterns[1]
+            .tracks
+            .iter()
+            .map(|track| track.cells[0])
+            .collect();
+        let cut = Cell {
+            event: Some(Event::Cut),
+            ..Cell::default()
+        };
+        assert_eq!(
+            first,
+            [play("F-4"), play("A-4"), play("C-5"), cut, play("C-5")]
+        );
+    }
+
+    #[test]
+    fn releases_a_channel_without_a_new_note() {
+        for new_note in ["continue", "release", "fade"] {
+            let sound = format!("new-note={new_note}");
+            let parsed = channels(&sound, "i chords=channels", "C-5maj C-5 .*30").unwrap();
+            assert_eq!(parsed[2][1].event, Some(Event::Release), "{new_note}");
+        }
+    }
+
+    #[test]
+    fn reports_chord_errors() {
+        let cases = [
+            ("i", "C-5maj", "5:4: this track does not permit chords"),
+            (
+                "i chords=arpeggio",
+                "C-5maj7",
+                "5:20: the chord has 4 notes, but an arpeggio has a limit of 3",
+            ),
+            (
+                "i chords=arpeggio",
+                "C-5maj/H84",
+                "5:20: a chord in an arpeggio uses the effect of the cell",
+            ),
+            (
+                "i chords=channels",
+                "C-5major",
+                "5:20: `major` is not a type of chord. Use one of these types: `maj`, `min`",
+            ),
+            (
+                "i chords=channels",
+                "A-9maj",
+                "5:20: the chord `A-9maj` has a note higher than `B-9`",
+            ),
+            (
+                "i chords=strum",
+                "C-5maj",
+                "5:3: `strum` is not a way to play chords",
+            ),
+            ("i mode=channels", "x", "5:3: unknown track option `mode`"),
+            (
+                "i: chords=channels",
+                "x",
+                "5:4: write the option before the colon: `i chords=channels:`",
+            ),
+            (
+                "i chords=channels ",
+                "x",
+                "5:3: write a colon after the option",
+            ),
+        ];
+        for (header, track, expected) in cases {
+            let error = channels("", header, &format!("{track} .*31")).unwrap_err();
+            assert!(error.starts_with(expected), "{header} {track}: {error}");
+        }
+
+        let error = parse("song \"T\"\nsample a \"a\"\ninstrument i a:..C-4\npattern p rows=32 {\ni chords=channels: C-4maj .*31\n}\norder p")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.starts_with("5:20: the instrument `i` has no sample for the note `E-4`"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn continues_a_track_that_starts_a_line_with_a_release() {
+        let parsed = channels("", "i", "x .*15\n== == .*14").unwrap();
+        assert_eq!(parsed[0][16].event, Some(Event::Release));
+        assert_eq!(parsed[0][17].event, Some(Event::Release));
     }
 
     #[test]
