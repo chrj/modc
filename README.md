@@ -125,7 +125,8 @@ bell echo=3,14: A-5 . . C-6 | . . E-6 . | .*24
 - The echo starts 3 rows later, and its notes have the volume 14.
 - If a cell has a volume, the echo keeps the proportion. For a sample with `volume=40`, the echo of `A-5:20` has the volume 7.
 - The echo copies the effects, but not the effects that change the full song, such as `tempo(140)`.
-- The echo does not continue into the next pattern. In this example, the last 3 rows of the track have no echo. If the track stops its note in these rows, the echo stops on the last row of the pattern.
+- The echo does not continue into the next pattern. In this example, the last 3 rows of the track have no echo. If the track stops a note in these rows, the echo stops on the last row of the pattern.
+- If a sample has a loop, stop its note with `^^` or `==` before the end of the pattern. If you do not, and the next pattern has no echo for this track, the last note of the echo continues to play.
 - To use `echo` and `chords` together, write `pad chords=channels echo=3,14:`. The echo then uses as many channels as the track.
 
 ### Chords
