@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/chrj/modc/compare/v0.3.0...v0.4.0) - 2026-12-26
+
+### Added
+
+- [8] show warnings for probable mistakes ([#37](https://github.com/chrj/modc/pull/37))
+- [7] add phrases and echoes ([#36](https://github.com/chrj/modc/pull/36))
+- [6] add chords ([#35](https://github.com/chrj/modc/pull/35))
+- [5] add names for effects ([#34](https://github.com/chrj/modc/pull/34))
+
 ## [0.3.0](https://github.com/chrj/modc/compare/v0.2.0...v0.3.0) - 2026-12-23
 
 ### Added
