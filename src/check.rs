@@ -73,23 +73,59 @@ struct Held {
     note: Note,
     at: Position,
     volume: i32,
+    /// The cell `==` released the note.
+    released: bool,
+}
+
+/// A volume that effects change.
+struct Volume {
+    value: i32,
+    max: i32,
+}
+
+impl Volume {
+    fn new(max: i32) -> Volume {
+        Volume { value: max, max }
+    }
+
+    /// Sets the volume. A player ignores a value that is too large.
+    fn set(&mut self, value: u8) {
+        if i32::from(value) <= self.max {
+            self.value = i32::from(value);
+        }
+    }
+
+    fn change(&mut self, by: i32) {
+        self.value = (self.value + by).clamp(0, self.max);
+    }
+}
+
+/// The last parameters of the volume slides of a channel. The parameter 0 uses them again.
+#[derive(Default)]
+struct Slides {
+    /// `D`, `K` and `L` share one memory.
+    note: u8,
+    channel: u8,
+    song: u8,
 }
 
 /// The state of a channel at one row of the song.
 struct Channel {
     voice: it::Voice,
     held: Option<Held>,
-    /// The last parameter of a volume slide. The parameter 0 uses it again.
-    slide: u8,
+    volume: Volume,
+    slides: Slides,
 }
 
 /// Plays the song and finds the notes that continue after its end.
 ///
-/// A note that decreases to the volume 0 is not a mistake. A song that goes back to a previous
+/// A note is not a mistake if its volume, or the volume of its channel or the song, is 0 at the
+/// end. A song that goes back to a previous
 /// entry of the order has no end.
 fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
     let mut channels: Vec<Channel> = Vec::new();
     let mut speed = i32::from(song.speed);
+    let mut song_volume = Volume::new(128);
     let (mut entry, mut first_row) = (0, 0);
     while let Some(&index) = song.order.get(entry) {
         let pattern = &song.patterns[index];
@@ -101,12 +137,8 @@ fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
                 let parameter = usize::from(effect.parameter());
                 match effect.letter() {
                     'A' if parameter > 0 => speed = i32::from(effect.parameter()),
-                    'B' if parameter <= entry => return Vec::new(),
                     'B' => (next_entry, leave) = (parameter, true),
                     'C' => (next_row, leave) = (parameter, true),
-                    'V' | 'W' if fades(effect, speed) => {
-                        channels.iter_mut().for_each(|channel| channel.held = None);
-                    }
                     _ => {}
                 }
             }
@@ -116,17 +148,24 @@ fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
                     channels.push(Channel {
                         voice: *voice,
                         held: None,
-                        slide: 0,
+                        volume: Volume::new(64),
+                        slides: Slides::default(),
                     });
                     channels.len() - 1
                 });
                 let cell = &pattern.tracks[track].cells[row];
                 let at = places.cells[index][track][row];
                 play_cell(song, &mut channels[channel], cell, at, speed);
+                if let Some(effect) = cell.effect {
+                    change_volumes(effect, &mut channels[channel], &mut song_volume, speed);
+                }
             }
             if leave {
                 break;
             }
+        }
+        if next_entry <= entry {
+            return Vec::new();
         }
         entry = next_entry;
         // A player starts at row 0 if the pattern does not have the row.
@@ -136,10 +175,22 @@ fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
             .map_or(0, |&index| song.patterns[index].rows);
         first_row = if next_row < rows { next_row } else { 0 };
     }
+    if song_volume.value == 0 {
+        return Vec::new();
+    }
     channels
         .iter()
-        .filter_map(|channel| channel.held)
-        .filter(|held| held.volume > 0)
+        .filter(|channel| channel.volume.value > 0)
+        .filter_map(|channel| {
+            let held = channel.held.filter(|held| held.volume > 0)?;
+            let silent = match channel.voice.source {
+                Source::Sample(_) => false,
+                Source::Instrument(index) => {
+                    becomes_silent(&song.instruments[index], held.released)
+                }
+            };
+            (!silent).then_some(held)
+        })
         .map(|held| Warning {
             at: held.at,
             reason: format!(
@@ -150,53 +201,63 @@ fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
         .collect()
 }
 
-/// Changes the state of a channel to the end of the row.
+/// Changes the note of a channel to the end of the row.
 fn play_cell(song: &Song, channel: &mut Channel, cell: &Cell, at: Position, speed: i32) {
-    let instrument = match channel.voice.source {
-        Source::Sample(_) => None,
-        Source::Instrument(index) => Some(&song.instruments[index]),
-    };
+    // `SCy` and `SDy` apply after y ticks, if the row is long enough. The minimum is one tick.
+    let is_in_row = |effect: Effect| i32::from(effect.parameter() & 0xF).max(1) < speed;
+    if cell.effect.is_some_and(|e| e.is_delay() && !is_in_row(e)) {
+        return;
+    }
     match cell.event {
+        // A glide to a note also sets the volume, because each note has a sample number.
         Some(Event::Play(note)) => {
             channel.held = sample(song, channel.voice.source, note)
                 .filter(|sample| sample.looping != Loop::Off)
-                .filter(|_| instrument.is_none_or(|instrument| !becomes_silent(instrument, false)))
                 .map(|sample| Held {
                     note,
                     at,
                     volume: i32::from(sample.volume.value()),
+                    released: false,
                 });
         }
         Some(Event::Cut) => channel.held = None,
-        Some(Event::Release)
-            if instrument.is_some_and(|instrument| becomes_silent(instrument, true)) =>
-        {
-            channel.held = None
-        }
-        Some(Event::Release) | None => {}
-    }
-
-    let slide = match cell.effect {
-        Some(effect) if matches!(effect.letter(), 'D' | 'K' | 'L') => {
-            if effect.parameter() > 0 {
-                channel.slide = effect.parameter();
+        Some(Event::Release) => {
+            if let Some(held) = &mut channel.held {
+                held.released = true;
             }
-            volume_change(channel.slide, speed)
         }
-        _ => 0,
-    };
-    if let Some(held) = &mut channel.held {
-        let volume = cell.volume.map_or(held.volume, |v| i32::from(v.value()));
-        held.volume = (volume + slide).clamp(0, i32::from(Level::MAX.value()));
+        None => {}
     }
-    let stops = |effect: Effect| match effect.letter() {
-        'M' | 'N' => fades(effect, speed),
-        // `SCy` cuts the note after y ticks, if the row is long enough.
-        'S' => effect.parameter() >> 4 == 0xC && i32::from(effect.parameter() & 0xF).max(1) < speed,
-        _ => false,
-    };
-    if cell.effect.is_some_and(stops) {
+    if let (Some(held), Some(volume)) = (&mut channel.held, cell.volume) {
+        held.volume = i32::from(volume.value());
+    }
+    let is_cut = |effect: Effect| effect.letter() == 'S' && effect.parameter() >> 4 == 0xC;
+    if cell.effect.is_some_and(|e| is_cut(e) && is_in_row(e)) {
         channel.held = None;
+    }
+}
+
+/// Applies the effects that set or slide a volume.
+fn change_volumes(effect: Effect, channel: &mut Channel, song_volume: &mut Volume, speed: i32) {
+    let parameter = effect.parameter();
+    let slide = |memory: &mut u8| {
+        if parameter > 0 {
+            *memory = parameter;
+        }
+        volume_change(*memory, speed)
+    };
+    match effect.letter() {
+        'D' | 'K' | 'L' => {
+            let change = slide(&mut channel.slides.note);
+            if let Some(held) = &mut channel.held {
+                held.volume = (held.volume + change).clamp(0, i32::from(Level::MAX.value()));
+            }
+        }
+        'M' => channel.volume.set(parameter),
+        'N' => channel.volume.change(slide(&mut channel.slides.channel)),
+        'V' => song_volume.set(parameter),
+        'W' => song_volume.change(slide(&mut channel.slides.song)),
+        _ => {}
     }
 }
 
@@ -230,7 +291,8 @@ fn becomes_silent(instrument: &Instrument, released: bool) -> bool {
     }
 }
 
-/// The part of an envelope that does not end.
+/// The part of an envelope that does not end. Before the release, a player ignores the loop if
+/// there is a sustain.
 fn held_part(envelope: &Envelope, released: bool) -> Option<Span> {
     match envelope.sustain {
         Some(sustain) if !released => Some(sustain),
@@ -238,16 +300,7 @@ fn held_part(envelope: &Envelope, released: bool) -> Option<Span> {
     }
 }
 
-/// Tells if an effect decreases the volume of a channel or the song, or sets it to 0.
-fn fades(effect: Effect, speed: i32) -> bool {
-    match effect.letter() {
-        'M' | 'V' => effect.parameter() == 0,
-        'N' | 'W' => volume_change(effect.parameter(), speed) < 0,
-        _ => false,
-    }
-}
-
-/// The change of the volume in one row by the parameter of `D`.
+/// The change of the volume in one row by the parameter of `D`, `N` or `W`.
 fn volume_change(parameter: u8, speed: i32) -> i32 {
     let (up, down) = (i32::from(parameter >> 4), i32::from(parameter & 0xF));
     match (up, down) {
@@ -323,7 +376,7 @@ mod tests {
 
     #[test]
     fn finds_a_note_that_does_not_end() {
-        let cases: [(&str, &[&str]); 19] = [
+        let cases: [(&str, &[&str]); 36] = [
             ("s: x .*31", &["6:4"]),
             ("s: x ^^ C-5 .*29", &["6:9"]),
             ("s: x .*30 ^^", &[]),
@@ -346,6 +399,28 @@ mod tests {
             // The cut must be in the row.
             ("s: x/SC2 .*31", &[]),
             ("s: x/SC6 .*31", &["6:4"]),
+            // The volume of the channel stays for the next notes.
+            ("s: M00 x .*30", &[]),
+            ("s: M00 x M10 .*29", &["6:8"]),
+            ("s: x N04*3 .*28", &["6:4"]),
+            ("s: x N04 N00*3 .*27", &[]),
+            // The volume of the song also stays.
+            ("s: x/V00 .*31", &[]),
+            ("s: .*2 x .*29\nhit: V00 .*31", &[]),
+            ("s: .*2 x .*29\nhit: W04 W00*31", &[]),
+            ("s: x .*31\nhit: W04 W00*5 .*26", &["6:4"]),
+            ("s: x/V00 W10 .*30", &["6:4"]),
+            // A glide to a note sets the volume of the sample again.
+            ("s: x D04*2 E-5/L04 L04*2 .*26", &["6:12"]),
+            ("s: x D04*2 E-5/L04 L04*3 .*25", &[]),
+            // A delay as long as the row prevents the full cell.
+            ("s: x ^^/SD6 .*30", &["6:4"]),
+            ("s: x ^^/SD5 .*30", &[]),
+            ("s: x/SD6 .*31", &[]),
+            ("s: x :0/SD6 .*30", &["6:4"]),
+            // The jump of the last track applies.
+            ("s: x/B00 .*31\nhit: B01 .*31", &["6:4"]),
+            ("s: x/B01 .*31\nhit: B00 .*31", &[]),
             // The song goes back and does not end.
             ("s: x .*30 B00", &[]),
         ];
@@ -360,7 +435,7 @@ mod tests {
 
     #[test]
     fn knows_when_a_note_of_an_instrument_ends() {
-        let cases: [(&str, &str, bool); 12] = [
+        let cases: [(&str, &str, bool); 14] = [
             ("", "x .*31", true),
             ("", "x == .*30", false),
             ("fade=0", "x == .*30", true),
@@ -370,6 +445,17 @@ mod tests {
             ("volume-envelope=0:64:sustain,9:0", "x .*31", true),
             ("volume-envelope=0:64:sustain,9:0", "x == .*30", false),
             ("volume-envelope=0:64,9:0:sustain", "x .*31", false),
+            // The loop starts only after the release.
+            (
+                "volume-envelope=0:64:loop,9:9:loop,20:0:sustain fade=0",
+                "x .*31",
+                false,
+            ),
+            (
+                "volume-envelope=0:64:loop,9:9:loop,20:0:sustain fade=0",
+                "x == .*30",
+                true,
+            ),
             ("volume-envelope=0:64:loop,9:0:loop", "x .*31", true),
             ("volume-envelope=0:64:loop,9:0:loop", "x == .*30", false),
             (
