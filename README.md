@@ -28,6 +28,17 @@ ffplay examples/winter.it
 
 Usage: `modc SONG.modc [-o MODULE.it] [--deny-warnings] [--watch [--play COMMAND]]`
 
+## Errors
+
+If a song has errors, modc shows each of them with its line and column, and does not write the module. After an error, modc continues at the next track or declaration.
+
+```text
+song.modc:3:14: `99` is not a whole number from 0 to 64
+song.modc:9:9: unknown cell `H-3`. Use a note (`C-5`), ...
+```
+
+A track can have a second error after the first one. modc shows that error after you correct the first one.
+
 ## Warnings
 
 modc shows a warning for a probable mistake, with its line and column. It writes the module in spite of the warning.
