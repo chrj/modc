@@ -274,7 +274,7 @@ fn sample(song: &Song, source: Source, note: Note) -> Option<&Sample> {
 }
 
 /// Tells if a note of the instrument becomes silent without a different event.
-fn becomes_silent(instrument: &Instrument, released: bool) -> bool {
+pub fn becomes_silent(instrument: &Instrument, released: bool) -> bool {
     let fades = instrument.fade > 0;
     let Some(envelope) = &instrument.volume_envelope else {
         return released && fades;
