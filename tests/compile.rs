@@ -74,3 +74,49 @@ fn reports_a_limit_of_the_format() {
         "the song uses 65 channels, but the IT format has a limit of 64"
     );
 }
+
+#[test]
+fn gives_the_position_of_a_warning() {
+    let song = SONG.replace("sample a \"a.wav\"", "sample a \"a.wav\" loop=all");
+    let warnings = modc::warnings(&song).unwrap();
+    assert_eq!((warnings[0].line, warnings[0].column), (4, 4));
+    assert_eq!(
+        warnings[0].to_string(),
+        "4:4: warning: the note `C-5` continues after the end of the song. Stop it with `^^`"
+    );
+    assert_eq!(modc::warnings(SONG).unwrap(), []);
+}
+
+#[test]
+fn shows_warnings_and_can_refuse_them() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("warnings");
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("a.wav"), WAV).unwrap();
+    let run = |song: &str, options: &[&str]| {
+        std::fs::write(directory.join("s.modc"), song).unwrap();
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_modc"))
+            .args(options)
+            .arg("s.modc")
+            .current_dir(&directory)
+            .output()
+            .unwrap();
+        let errors = String::from_utf8(output.stderr).unwrap();
+        (output.status.success(), errors)
+    };
+    let module = directory.join("s.it");
+    let bad = SONG.replace("order p", "pattern q {\n}\norder p");
+    let warning = "s.modc:6:1: warning: the `order` line does not contain the pattern `q`. Add the pattern to the line, or remove it\n";
+
+    let (success, errors) = run(&bad, &["--deny-warnings"]);
+    assert!(!success);
+    assert_eq!(
+        errors,
+        format!("{warning}s.modc: modc did not write the module, because the song has warnings. Correct them, or remove `--deny-warnings`\n")
+    );
+    assert!(!module.exists());
+
+    assert_eq!(run(&bad, &[]), (true, warning.to_string()));
+    assert!(module.exists());
+    assert_eq!(run(SONG, &["--deny-warnings"]), (true, String::new()));
+}

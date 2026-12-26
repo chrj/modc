@@ -99,8 +99,8 @@ impl std::error::Error for Error {}
 ///
 /// Each voice has the same channel in all patterns.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Voice {
-    source: Source,
+pub struct Voice {
+    pub source: Source,
     copy: usize,
 }
 
@@ -205,7 +205,7 @@ fn number_sounds(song: &Song, voices: &[Voice]) -> Vec<Source> {
     sounds
 }
 
-fn pattern_voices(pattern: &Pattern) -> impl Iterator<Item = Voice> + '_ {
+pub fn pattern_voices(pattern: &Pattern) -> impl Iterator<Item = Voice> + '_ {
     pattern
         .tracks
         .iter()
@@ -475,7 +475,11 @@ fn text<const N: usize>(value: &str) -> [u8; N] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse::parse;
+    use crate::parse;
+
+    fn parse(source: &str) -> Result<Song, parse::Error> {
+        parse::parse(source).map(|(song, _)| song)
+    }
 
     fn audio(rate: u32, frames: usize) -> Audio {
         Audio {

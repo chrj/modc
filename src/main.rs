@@ -29,15 +29,28 @@ fn build(options: &Options) -> Result<String, String> {
     write(options, &compile(options)?)
 }
 
+/// Compiles the song and shows its warnings.
 fn compile(options: &Options) -> Result<Vec<u8>, String> {
     let input = &options.input;
     let source = std::fs::read_to_string(input)
         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
     let directory = input.parent().unwrap_or(Path::new(""));
-    modc::compile(&source, directory).map_err(|error| match error {
+    let describe = |error| match error {
         error @ modc::Error::Syntax { .. } => format!("{}:{error}", input.display()),
         error => format!("{}: {error}", input.display()),
-    })
+    };
+    let module = modc::compile(&source, directory).map_err(describe)?;
+    let warnings = modc::warnings(&source).map_err(describe)?;
+    for warning in &warnings {
+        eprintln!("{}:{warning}", input.display());
+    }
+    if options.deny_warnings && !warnings.is_empty() {
+        return Err(format!(
+            "{}: modc did not write the module, because the song has warnings. Correct them, or remove `--deny-warnings`",
+            input.display()
+        ));
+    }
+    Ok(module)
 }
 
 fn write(options: &Options, module: &[u8]) -> Result<String, String> {
