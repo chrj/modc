@@ -70,6 +70,23 @@ impl Effect {
         })
     }
 
+    /// Makes an arpeggio from two distances in semitones. The limit of each distance is 15.
+    pub fn arpeggio(second: u8, third: u8) -> Option<Effect> {
+        (second <= 15 && third <= 15).then_some(Effect {
+            command: b'J' - b'A' + 1,
+            parameter: second << 4 | third,
+        })
+    }
+
+    /// Tells if the effect changes the full song and not only its channel.
+    pub fn is_global(self) -> bool {
+        match self.command + b'A' - 1 {
+            b'A' | b'B' | b'C' | b'T' | b'V' | b'W' => true,
+            b'S' => matches!(self.parameter >> 4, 0x6 | 0xB | 0xE),
+            _ => false,
+        }
+    }
+
     /// Tells if the text has the form of a named effect. The parameters can be incorrect.
     pub fn is_named(text: &str) -> bool {
         text.contains('(') || find(text).is_some()
@@ -299,6 +316,20 @@ mod tests {
             assert_eq!(Effect::parse_named(name), Ok(expected), "{name}");
         }
         assert_eq!(cases.len(), NAMES.len(), "a name has no test case");
+    }
+
+    #[test]
+    fn knows_the_effects_that_change_the_full_song() {
+        for code in [
+            "A06", "B01", "C00", "T80", "V40", "W01", "SB2", "SE1", "S61",
+        ] {
+            assert!(Effect::parse(code).unwrap().is_global(), "{code}");
+        }
+        for code in [
+            "D04", "G10", "H84", "M40", "X80", "Z7F", "SC1", "SD1", "S70",
+        ] {
+            assert!(!Effect::parse(code).unwrap().is_global(), "{code}");
+        }
     }
 
     #[test]
