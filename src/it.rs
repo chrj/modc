@@ -6,8 +6,8 @@
 use std::fmt;
 
 use crate::song::{
-    Cell, Envelope, Event, Instrument, Level, Loop, NewNote, Note, Pattern, Sample, Song, Source,
-    Span, Tone, Zone,
+    Cell, DuplicateAction, DuplicateCheck, Duplicates, Envelope, Event, Instrument, Level, Loop,
+    NewNote, Note, Pattern, Sample, Song, Source, Span, Tone, Zone,
 };
 use crate::wav::Audio;
 
@@ -270,6 +270,7 @@ fn instrument(song: &Song, sound: Source) -> Vec<u8> {
             tone: None,
             fade: 0,
             new_note: NewNote::Cut,
+            duplicate_check: None,
             volume_swing: 0,
             pan_swing: Level::MIN,
             cutoff: None,
@@ -287,8 +288,21 @@ fn instrument_header(instrument: &Instrument) -> Vec<u8> {
         NewNote::Release => 2,
         NewNote::Fade => 3,
     });
-    // No check for duplicate notes.
-    out.extend([0, 0]);
+    out.extend(match instrument.duplicate_check {
+        None => [0, 0],
+        Some(DuplicateCheck { duplicates, action }) => [
+            match duplicates {
+                Duplicates::Note => 1,
+                Duplicates::Sample => 2,
+                Duplicates::Instrument => 3,
+            },
+            match action {
+                DuplicateAction::Cut => 0,
+                DuplicateAction::Release => 1,
+                DuplicateAction::Fade => 2,
+            },
+        ],
+    });
     out.extend(instrument.fade.to_le_bytes());
     // The pan does not change with the pitch, and the sample sets the pan.
     // The file contains 0 to 128 for the volumes 0 to 64.
@@ -530,6 +544,26 @@ mod tests {
             &pattern[8..24],
             [129, 15, 60, 1, 32, 1, 2, 0, 129, 1, 254, 130, 3, 62, 1, 0]
         );
+    }
+
+    #[test]
+    fn writes_the_check_for_duplicate_notes() {
+        let cases = [
+            ("new-note=continue", [1, 0, 0]),
+            ("duplicate=note", [0, 1, 0]),
+            ("duplicate=sample duplicate-action=cut", [0, 2, 0]),
+            ("duplicate=instrument duplicate-action=release", [0, 3, 1]),
+            ("duplicate-action=fade duplicate=note", [0, 1, 2]),
+        ];
+        for (options, expected) in cases {
+            let song = parse(&format!(
+                "song \"T\"\nsample a \"a\"\ninstrument i a {options}\npattern p rows=32 {{\ni: x .*31\n}}\norder p"
+            ))
+            .unwrap();
+            let bytes = write(&song, &[audio(8000, 1)]).unwrap();
+            let instrument = &bytes[u32_at(&bytes, 194)..];
+            assert_eq!(&instrument[17..20], expected, "{options}");
+        }
     }
 
     #[test]

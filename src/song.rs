@@ -175,6 +175,28 @@ pub enum NewNote {
     Fade,
 }
 
+/// The previous notes of a channel that are duplicates of a new note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Duplicates {
+    Note,
+    Sample,
+    Instrument,
+}
+
+/// The result for a duplicate when the channel plays a new note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DuplicateAction {
+    Cut,
+    Release,
+    Fade,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DuplicateCheck {
+    pub duplicates: Duplicates,
+    pub action: DuplicateAction,
+}
+
 /// The notes from `low` to `high`, and the sample that plays them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Zone {
@@ -212,6 +234,7 @@ pub struct Instrument {
     /// The speed of the fade-out. 0 is no fade-out.
     pub fade: u16,
     pub new_note: NewNote,
+    pub duplicate_check: Option<DuplicateCheck>,
     /// The largest random change of the volume of a note, in percent.
     pub volume_swing: u8,
     /// The largest random change of the pan of a note, from 0 to 64.

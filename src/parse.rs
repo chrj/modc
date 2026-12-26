@@ -7,8 +7,9 @@ use std::str::FromStr;
 use crate::chord::Chord;
 use crate::effect::Effect;
 use crate::song::{
-    Cell, Envelope, Event, Instrument, Level, Loop, NewNote, Note, Pattern, Point, Sample, Song,
-    Source, Span, Tone, Track, Zone, MAX_ROWS, MIN_ROWS,
+    Cell, DuplicateAction, DuplicateCheck, Duplicates, Envelope, Event, Instrument, Level, Loop,
+    NewNote, Note, Pattern, Point, Sample, Song, Source, Span, Tone, Track, Zone, MAX_ROWS,
+    MIN_ROWS,
 };
 
 const DEFAULT_ROWS: usize = 64;
@@ -596,11 +597,14 @@ impl Parser {
             tone: None,
             fade: DEFAULT_FADE,
             new_note: NewNote::Cut,
+            duplicate_check: None,
             volume_swing: 0,
             pan_swing: Level::MIN,
             cutoff: None,
             resonance: None,
         };
+        let mut duplicates = None;
+        let mut duplicate_action = None;
         for word in options {
             match word.option()? {
                 ("volume", value) => instrument.volume = word.level(value)?,
@@ -623,17 +627,33 @@ impl Parser {
                 }
                 ("fade", value) => instrument.fade = word.number(value, 0, 256)?,
                 ("new-note", value) => instrument.new_note = parse_new_note(*word, value)?,
+                ("duplicate", value) => duplicates = parse_duplicates(*word, value)?,
+                ("duplicate-action", value) => {
+                    duplicate_action = Some((*word, parse_duplicate_action(*word, value)?))
+                }
                 ("volume-swing", value) => instrument.volume_swing = word.number(value, 0, 100)?,
                 ("pan-swing", value) => instrument.pan_swing = word.level(value)?,
                 ("cutoff", value) => instrument.cutoff = Some(word.number(value, 0, 127)?),
                 ("resonance", value) => instrument.resonance = Some(word.number(value, 0, 127)?),
                 (other, _) => {
                     return Err(word.error(format!(
-                        "unknown instrument option `{other}`. Use `volume`, `volume-envelope`, `pan-envelope`, `pitch-envelope`, `filter-envelope`, `fade`, `new-note`, `volume-swing`, `pan-swing`, `cutoff` or `resonance`"
+                        "unknown instrument option `{other}`. Use `volume`, `volume-envelope`, `pan-envelope`, `pitch-envelope`, `filter-envelope`, `fade`, `new-note`, `duplicate`, `duplicate-action`, `volume-swing`, `pan-swing`, `cutoff` or `resonance`"
                     )))
                 }
             }
         }
+        instrument.duplicate_check = match (duplicates, duplicate_action) {
+            (None, None) => None,
+            (None, Some((word, _))) => {
+                return Err(word.error(
+                    "`duplicate-action` has no result without a check for duplicates. Add `duplicate=note`, `duplicate=sample` or `duplicate=instrument`, or remove `duplicate-action`",
+                ))
+            }
+            (Some(duplicates), action) => Some(DuplicateCheck {
+                duplicates,
+                action: action.map_or(DuplicateAction::Cut, |(_, action)| action),
+            }),
+        };
         if has_broken_sample {
             self.broken.push(instrument.name);
         } else {
@@ -1758,6 +1778,29 @@ fn parse_new_note(word: Word, text: &str) -> Result<NewNote, Error> {
     }
 }
 
+fn parse_duplicates(word: Word, text: &str) -> Result<Option<Duplicates>, Error> {
+    match text {
+        "off" => Ok(None),
+        "note" => Ok(Some(Duplicates::Note)),
+        "sample" => Ok(Some(Duplicates::Sample)),
+        "instrument" => Ok(Some(Duplicates::Instrument)),
+        other => Err(word.error(format!(
+            "unknown check for duplicates `{other}`. Use `off`, `note`, `sample` or `instrument`"
+        ))),
+    }
+}
+
+fn parse_duplicate_action(word: Word, text: &str) -> Result<DuplicateAction, Error> {
+    match text {
+        "cut" => Ok(DuplicateAction::Cut),
+        "release" => Ok(DuplicateAction::Release),
+        "fade" => Ok(DuplicateAction::Fade),
+        other => Err(word.error(format!(
+            "unknown action for duplicates `{other}`. Use `cut`, `release` or `fade`"
+        ))),
+    }
+}
+
 fn is_name(text: &str) -> bool {
     text.chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -1975,7 +2018,7 @@ mod tests {
     fn parses_an_instrument() {
         let point = |tick, value| Point { tick, value };
         assert_eq!(
-            instrument("volume=20 volume-envelope=0:0,6:64:sustain,90:0 pan-envelope=0:-32:loop,20:32:loop:sustain,40:0:sustain filter-envelope=0:64,9999:8 fade=32 new-note=release volume-swing=15 pan-swing=8 cutoff=90 resonance=40"),
+            instrument("volume=20 volume-envelope=0:0,6:64:sustain,90:0 pan-envelope=0:-32:loop,20:32:loop:sustain,40:0:sustain filter-envelope=0:64,9999:8 fade=32 new-note=release duplicate=sample duplicate-action=fade volume-swing=15 pan-swing=8 cutoff=90 resonance=40"),
             Ok(Instrument {
                 name: "i".to_string(),
                 zones: vec![Zone::full(0)],
@@ -1997,6 +2040,10 @@ mod tests {
                 })),
                 fade: 32,
                 new_note: NewNote::Release,
+                duplicate_check: Some(DuplicateCheck {
+                    duplicates: Duplicates::Sample,
+                    action: DuplicateAction::Fade,
+                }),
                 volume_swing: 15,
                 pan_swing: Level::new(8).unwrap(),
                 cutoff: Some(90),
@@ -2042,6 +2089,19 @@ mod tests {
             ("volume=65", "`65` is not a whole number from 0 to 64"),
             ("fade=257", "`257` is not a whole number from 0 to 256"),
             ("new-note=stop", "unknown new note action `stop`"),
+            ("duplicate=pitch", "unknown check for duplicates `pitch`"),
+            (
+                "duplicate-action=stop",
+                "unknown action for duplicates `stop`",
+            ),
+            (
+                "duplicate-action=cut",
+                "`duplicate-action` has no result without a check for duplicates",
+            ),
+            (
+                "duplicate-action=fade duplicate=off",
+                "`duplicate-action` has no result without a check for duplicates",
+            ),
             (
                 "volume-swing=101",
                 "`101` is not a whole number from 0 to 100",
