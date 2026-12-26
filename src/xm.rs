@@ -930,7 +930,7 @@ mod tests {
             [
                 "7:4: in XM, the vibrato is s",
                 "7:15: in XM, the tremolo is s",
-                "7:19: in XM, the notes of an a",
+                "7:19: in XM, the notes of an ",
             ]
         );
     }
