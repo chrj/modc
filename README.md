@@ -120,16 +120,16 @@ pattern verse rows=32 {
 
 With `chords=channels`:
 
-- The track has as many channels as its largest chord in the pattern.
-- A cell without a note, such as `^^`, `:20` or `D04`, applies to all channels of the track. An effect that changes the full song, such as `tempo-up(2)`, is on the first channel only.
-- If a chord or a note does not use all channels, the previous notes stop on the other channels. If the `new-note` option of the instrument is not `cut`, modc releases these notes.
+- The track has as many channels as its largest chord in the song. Each pattern uses the same number.
+- A cell without a note, such as `^^`, `:20` or `D04`, applies to all notes of the chord. An effect that changes the full song, such as `tempo-up(2)`, is on the first channel only.
+- If a new chord or note has fewer notes than the previous chord, the notes on the other channels stop. If the `new-note` option of the instrument is not `cut`, modc releases these notes. After that, only effects that change a setting of the channel, such as `channel-volume(32)`, `pan(0)` or `cutoff(60)`, apply to the other channels.
 
 With `chords=arpeggio`:
 
 - modc writes the arpeggio effect on each row, until the next note or `^^`.
 - A chord cannot have an effect. An effect on a subsequent row replaces the arpeggio on that row.
 
-A chord does not continue into the next pattern: the arpeggio stops, and only the channels of the next pattern can stop the notes. Thus write the chord again at the start of the next pattern, or stop it at the end of the pattern.
+An arpeggio does not continue into the next pattern. Write the chord again at the start of that pattern. With `chords=channels`, the notes continue until the same track in a later pattern plays or stops them. If the next pattern does not have this track with `chords=channels`, stop the chord at the end of the pattern.
 
 ### Instruments
 
