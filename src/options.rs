@@ -2,10 +2,14 @@
 
 use std::path::PathBuf;
 
-pub const USAGE: &str = "\
-usage: modc SONG.modc [-o MODULE.it] [--deny-warnings] [--watch [--play COMMAND]]
+use modc::{Differences, Format};
 
-  -o MODULE.it     write the module to this file
+pub const USAGE: &str = "\
+usage: modc SONG.modc [-o MODULE] [--strict] [--deny-warnings] [--watch [--play COMMAND]]
+
+  -o MODULE        write the module to this file. The extension `.it` or `.xm` selects the
+                   format. The default is SONG.it
+  --strict         do not write the module if an effect has a different sound in its format
   --deny-warnings  do not write the module if the song has warnings
   --watch          compile again after each change to the song or its samples
   --play COMMAND   start COMMAND with the module after each compilation";
@@ -14,6 +18,8 @@ usage: modc SONG.modc [-o MODULE.it] [--deny-warnings] [--watch [--play COMMAND]
 pub struct Options {
     pub input: PathBuf,
     pub output: PathBuf,
+    pub format: Format,
+    pub differences: Differences,
     /// A song with warnings does not compile.
     pub deny_warnings: bool,
 }
@@ -38,6 +44,7 @@ pub enum Command {
 pub fn parse(args: &[String]) -> Result<Command, String> {
     let (mut input, mut output, mut player) = (None, None, None);
     let (mut watch, mut deny_warnings) = (false, false);
+    let mut differences = Differences::Allow;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = || {
@@ -47,6 +54,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
             "--watch" => watch = true,
+            "--strict" => differences = Differences::Refuse,
             "--deny-warnings" => deny_warnings = true,
             "-o" => output = Some(PathBuf::from(value()?)),
             "--play" => player = Some(parse_player(value()?)?),
@@ -70,9 +78,22 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             input.display()
         ));
     }
+    // A path without an extension, such as `/dev/stdout`, gets the default format.
+    let format = match Format::from_path(&output) {
+        Some(format) => format,
+        None if output.extension().is_none() => Format::It,
+        None => {
+            return Err(format!(
+                "modc cannot write the format of {}. Use the extension `.it` or `.xm`",
+                output.display()
+            ))
+        }
+    };
     let options = Options {
         input,
         output,
+        format,
+        differences,
         deny_warnings,
     };
     match (watch, player) {
@@ -106,18 +127,38 @@ mod tests {
         Options {
             input: input.into(),
             output: output.into(),
+            format: Format::It,
+            differences: Differences::Allow,
             deny_warnings: false,
         }
     }
 
     #[test]
     fn parses_commands() {
-        let cases: [(&[&str], Command); 6] = [
+        let cases: [(&[&str], Command); 9] = [
             (&["a.modc", "--help"], Command::Help),
             (&["a.modc"], Command::Build(options("a.modc", "a.it"))),
             (
                 &["-o", "b.it", "a.modc"],
                 Command::Build(options("a.modc", "b.it")),
+            ),
+            (
+                &["-o", "b.XM", "a.modc"],
+                Command::Build(Options {
+                    format: Format::Xm,
+                    ..options("a.modc", "b.XM")
+                }),
+            ),
+            (
+                &["-o", "/dev/stdout", "a.modc"],
+                Command::Build(options("a.modc", "/dev/stdout")),
+            ),
+            (
+                &["--strict", "a.modc"],
+                Command::Build(Options {
+                    differences: Differences::Refuse,
+                    ..options("a.modc", "a.it")
+                }),
             ),
             (
                 &["--deny-warnings", "a.modc"],
@@ -151,12 +192,16 @@ mod tests {
 
     #[test]
     fn rejects_bad_command_lines() {
-        let cases: [(&[&str], &str); 7] = [
+        let cases: [(&[&str], &str); 8] = [
             (&[], "usage: modc"),
             (&["a.modc", "-o"], "`-o` has no value"),
             (&["a.modc", "--loud"], "unknown option `--loud`"),
             (&["a.modc", "b.modc"], "`b.modc` is a second song"),
             (&["a.it"], "the output would replace the source file a.it"),
+            (
+                &["a.modc", "-o", "a.mod"],
+                "modc cannot write the format of a.mod",
+            ),
             (&["a.modc", "--play", "x"], "`--play` works only with"),
             (
                 &["a.modc", "--watch", "--play", " "],

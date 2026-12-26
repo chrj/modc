@@ -3,14 +3,17 @@
 //! The module uses 16-bit samples without compression, and linear slides. It uses instrument mode
 //! if the song has an instrument, and sample mode if not.
 
-use std::fmt;
-
+use crate::module::{
+    assign_channels, c5_speed, check_limit, loop_range, number_sounds, pattern_voices, text, Error,
+    Voice,
+};
 use crate::song::{
-    Cell, DuplicateAction, DuplicateCheck, Duplicates, Envelope, Event, Instrument, Level, Loop,
-    NewNote, Note, Pattern, Sample, Song, Source, Span, Tone, Zone,
+    Cell, DuplicateAction, DuplicateCheck, Duplicates, Envelope, Event, Instrument, Level, NewNote,
+    Note, Pattern, Sample, Song, Source, Span, Tone, Zone,
 };
 use crate::wav::Audio;
 
+const FORMAT: &str = "IT";
 const MAX_CHANNELS: usize = 64;
 const MAX_SAMPLES: usize = 99;
 const MAX_INSTRUMENTS: usize = 99;
@@ -48,73 +51,17 @@ const MASK_VOLUME: u8 = 4;
 const MASK_EFFECT: u8 = 8;
 const MASK_FOLLOWS: u8 = 128;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Error {
-    TooMany {
-        what: &'static str,
-        count: usize,
-        max: usize,
-    },
-    PatternTooLarge {
-        pattern: String,
-    },
-    LoopTooLong {
-        sample: String,
-        end: u32,
-        frames: usize,
-    },
-    TooLarge,
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::TooMany { what, count, max } => write!(
-                f,
-                "the song uses {count} {what}, but the IT format has a limit of {max}"
-            ),
-            Error::PatternTooLarge { pattern } => write!(
-                f,
-                "the pattern `{pattern}` has too much data for the IT format. Divide it into two patterns"
-            ),
-            Error::LoopTooLong {
-                sample,
-                end,
-                frames,
-            } => write!(
-                f,
-                "the loop of the sample `{sample}` ends at {end}, but the file has {frames} frames"
-            ),
-            Error::TooLarge => write!(
-                f,
-                "the module is larger than 4 GiB. Use shorter samples"
-            ),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-/// A voice of the song: a sound, and which of its tracks in a pattern this is.
-///
-/// Each voice has the same channel in all patterns.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Voice {
-    pub source: Source,
-    copy: usize,
-}
-
 /// Makes the bytes of an IT module. `audio` has one item for each sample of the song.
 pub fn write(song: &Song, audio: &[Audio]) -> Result<Vec<u8>, Error> {
     let voices = assign_channels(&song.patterns);
-    check_limit("channels", voices.len(), MAX_CHANNELS)?;
-    check_limit("samples", song.samples.len(), MAX_SAMPLES)?;
-    check_limit("patterns", song.patterns.len(), MAX_PATTERNS)?;
+    check_limit(FORMAT, "channels", voices.len(), MAX_CHANNELS)?;
+    check_limit(FORMAT, "samples", song.samples.len(), MAX_SAMPLES)?;
+    check_limit(FORMAT, "patterns", song.patterns.len(), MAX_PATTERNS)?;
     let sounds = number_sounds(song, &voices);
     let instruments = if song.instruments.is_empty() {
         Vec::new()
     } else {
-        check_limit("instruments", sounds.len(), MAX_INSTRUMENTS)?;
+        check_limit(FORMAT, "instruments", sounds.len(), MAX_INSTRUMENTS)?;
         sounds
             .iter()
             .map(|&sound| instrument(song, sound))
@@ -161,62 +108,10 @@ pub fn write(song: &Song, audio: &[Audio]) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
-fn check_limit(what: &'static str, count: usize, max: usize) -> Result<(), Error> {
-    if count > max {
-        return Err(Error::TooMany { what, count, max });
-    }
-    Ok(())
-}
-
 fn offset(position: usize) -> Result<[u8; 4], Error> {
     u32::try_from(position)
         .map(u32::to_le_bytes)
         .map_err(|_| Error::TooLarge)
-}
-
-fn assign_channels(patterns: &[Pattern]) -> Vec<Voice> {
-    let mut voices = Vec::new();
-    for pattern in patterns {
-        for voice in pattern_voices(pattern) {
-            if !voices.contains(&voice) {
-                voices.push(voice);
-            }
-        }
-    }
-    voices
-}
-
-/// The sounds of the song. The number of a sound in a pattern is its index here plus 1.
-///
-/// In instrument mode, a pattern contains only the numbers of instruments. Thus a sample that a
-/// track uses is also in this list.
-fn number_sounds(song: &Song, voices: &[Voice]) -> Vec<Source> {
-    if song.instruments.is_empty() {
-        return (0..song.samples.len()).map(Source::Sample).collect();
-    }
-    let mut sounds: Vec<Source> = (0..song.instruments.len())
-        .map(Source::Instrument)
-        .collect();
-    for voice in voices {
-        if !sounds.contains(&voice.source) {
-            sounds.push(voice.source);
-        }
-    }
-    sounds
-}
-
-pub fn pattern_voices(pattern: &Pattern) -> impl Iterator<Item = Voice> + '_ {
-    pattern
-        .tracks
-        .iter()
-        .enumerate()
-        .map(|(index, track)| Voice {
-            source: track.source,
-            copy: pattern.tracks[..index]
-                .iter()
-                .filter(|earlier| earlier.source == track.source)
-                .count(),
-        })
 }
 
 fn header(song: &Song, channels: usize, instruments: usize) -> Vec<u8> {
@@ -376,17 +271,9 @@ const SAMPLE_HEADER_SIZE: usize = 80;
 
 fn sample_header(sample: &Sample, audio: &Audio, position: usize) -> Result<Vec<u8>, Error> {
     let frames = u32::try_from(audio.frames.len()).map_err(|_| Error::TooLarge)?;
-    let (loop_flag, start, end) = match sample.looping {
-        Loop::Off => (0, 0, 0),
-        Loop::All => (SAMPLE_LOOP, 0, frames),
-        Loop::Range { start, end } if end <= frames => (SAMPLE_LOOP, start, end),
-        Loop::Range { end, .. } => {
-            return Err(Error::LoopTooLong {
-                sample: sample.name.clone(),
-                end,
-                frames: audio.frames.len(),
-            })
-        }
+    let (loop_flag, start, end) = match loop_range(sample, audio)? {
+        None => (0, 0, 0),
+        Some((start, end)) => (SAMPLE_LOOP, start, end),
     };
 
     let mut out = b"IMPS".to_vec();
@@ -408,12 +295,6 @@ fn sample_header(sample: &Sample, audio: &Audio, position: usize) -> Result<Vec<
     // The sample has no vibrato.
     out.extend([0; 4]);
     Ok(out)
-}
-
-/// The playback rate for `C-5` that makes the root note play at the recorded speed.
-fn c5_speed(sample: &Sample, rate: u32) -> u32 {
-    let semitones = 60.0 - f64::from(sample.root.number());
-    (f64::from(rate) * (semitones / 12.0).exp2()).round() as u32
 }
 
 fn pack_pattern(pattern: &Pattern, voices: &[Voice], sounds: &[Source]) -> Result<Vec<u8>, Error> {
@@ -471,19 +352,6 @@ fn pack_cell(out: &mut Vec<u8>, channel: usize, sound: usize, cell: &Cell) {
     }
     out.extend([(channel as u8 + 1) | MASK_FOLLOWS, mask]);
     out.extend(data);
-}
-
-/// Text with a fixed size that always ends with a zero byte.
-fn text<const N: usize>(value: &str) -> [u8; N] {
-    let mut out = [0; N];
-    let ascii = value.chars().map(|c| match c {
-        ' '..='~' => c as u8,
-        _ => b'?',
-    });
-    for (slot, byte) in out[..N - 1].iter_mut().zip(ascii) {
-        *slot = byte;
-    }
-    out
 }
 
 #[cfg(test)]
@@ -662,6 +530,7 @@ mod tests {
         assert_eq!(
             write(&song("", &tracks), &[audio(8000, 4)]),
             Err(Error::TooMany {
+                format: "IT",
                 what: "channels",
                 count: 65,
                 max: 64

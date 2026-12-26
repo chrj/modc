@@ -7,10 +7,14 @@ use std::f64::consts::TAU;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use modc::{Differences, Format};
+
 /// The frames in one second of the audio that ffmpeg makes.
 const RATE: usize = 48_000;
 /// The frames in one row at the default tempo and speed: 6 ticks of 20 ms.
 const ROW: usize = 5_760;
+/// The frames in one tick at the default tempo.
+const TICK: usize = 960;
 /// The frames that libopenmpt adds after the end of the song, to fade out: 0.1 seconds.
 const FADE_OUT: usize = 4_800;
 
@@ -37,10 +41,15 @@ fn directory(test: &str) -> PathBuf {
     directory
 }
 
-/// Compiles a song and gives the audio of the module, from -1 to 1.
+/// Compiles a song to an IT module and gives its audio, from -1 to 1.
 fn play(directory: &Path, song: &str) -> Vec<f64> {
-    let module = directory.join("song.it");
-    let bytes = modc::compile(song, directory).unwrap_or_else(|error| panic!("{error}\n{song}"));
+    play_as(directory, song, Format::It)
+}
+
+fn play_as(directory: &Path, song: &str, format: Format) -> Vec<f64> {
+    let module = directory.join(format!("song.{format:?}"));
+    let bytes = modc::compile_as(song, directory, format, Differences::Allow)
+        .unwrap_or_else(|errors| panic!("{errors:?}\n{song}"));
     std::fs::write(&module, bytes).unwrap();
     let output = Command::new("ffmpeg")
         .args(["-v", "error", "-nostdin", "-f", "libopenmpt", "-i"])
@@ -73,6 +82,11 @@ fn song(options: &str, tracks: &str) -> String {
 /// The second half of a row. The start of a row can contain the end of the previous note.
 fn row(audio: &[f64], row: usize) -> &[f64] {
     &audio[row * ROW + ROW / 2..(row + 1) * ROW]
+}
+
+/// The full ticks of the audio.
+fn ticks(audio: &[f64]) -> impl Iterator<Item = &[f64; TICK]> {
+    audio.as_chunks().0.iter()
 }
 
 fn peak(audio: &[f64]) -> f64 {
@@ -253,5 +267,68 @@ fn a_warning_for_an_endless_note_agrees_with_the_audio() {
             (continues, continues),
             "{tracks}: (is audible, has a warning)"
         );
+    }
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn an_xm_module_plays_the_same_as_an_it_module() {
+    let directory = directory("xm");
+    let cases = [
+        "s: C-5 A-5 C-6 A-3 C-5:20 . ^^ .*25",
+        "s: x/D04 D00 D0F . x:20/D40 DF0 DF4 D3F .*24",
+        "s: x/E08 F04 F00 EF4 FE8 . x/F20 .*25",
+        "s: C-5 . G-5/G08 G00 G00 . C-6/G20 L04 .*24",
+        "s: x ^^ :40 G-5/G08 . . x/SC2 :40 .*24",
+        "s: x x/SD2 ^^/SD3 x/SC0 x/J47 J00 J37 .*25",
+        "s: x/V40 W04 W40 . x/A03 . x/T80 .*25",
+        "s: x/SB0 ^^ x:20 SB2 x/SE2 ^^ .*26",
+        "p: x/X20 P02 P00 . C-6/S8C . x .*25",
+        // Envelopes, with a release and a fade-out.
+        "i: x .*4 == .*4 C-6 .*3 == .*17",
+        "l: x .*6 == .*8 G-5 .*15",
+        "n: x . . == . . x:30 ^^ .*24",
+        "i: C-5 . . G-5/G08 G00 G00 .*3 == .*22",
+        // Jumps and loops
+        "s: C-5 C00 ^^ .*29\n}\npattern q rows=32 {\ns: E-5/G08 .*5 :20 .*25",
+        "s: C-5 ^^ .*29 C04\n}\npattern q rows=32 {\ns: C-5 .*3 E-5/G08 .*27",
+        "s: C-5/SB0 E-5/G10 . ^^ SB2 .*27\n}\npattern q rows=32 {\ns: x .*31",
+    ];
+    for tracks in cases {
+        let song = format!(
+            "song \"T\"\n\
+             sample s \"a.wav\" loop=all volume=40\n\
+             sample p \"a.wav\" loop=all volume=40 pan=20\n\
+             instrument i s volume=40 volume-envelope=0:20,5:64:sustain,30:10 fade=64\n\
+             instrument l s volume-envelope=0:64:loop,6:20:sustain,12:64:loop fade=32\n\
+             instrument n s fade=100\n\
+             pattern p rows=32 {{\n{tracks}\n}}\norder p{}",
+            if tracks.contains("pattern q") {
+                " q"
+            } else {
+                ""
+            }
+        );
+        let it = play_as(&directory, &song, Format::It);
+        let xm = play_as(&directory, &song, Format::Xm);
+        assert_eq!(it.len(), xm.len(), "{tracks}");
+        // The two formats have a different total volume.
+        let scale = peak(&it[..TICK]) / peak(&xm[..TICK]);
+        for (tick, (it, xm)) in ticks(&it).zip(ticks(&xm)).enumerate() {
+            // The start of a tick can contain the end of the previous tick.
+            let (it, xm) = (&it[TICK / 4..], &xm[TICK / 4..]);
+            let (volume, other) = (peak(it), peak(xm) * scale);
+            assert!(
+                (volume - other).abs() < 0.03,
+                "{tracks}: the volume at tick {tick} is {volume} in IT and {other} in XM"
+            );
+            if volume > 0.05 {
+                let (pitch, other) = (frequency(it), frequency(xm));
+                assert!(
+                    (pitch / other - 1.0).abs() < 0.01,
+                    "{tracks}: the pitch at tick {tick} is {pitch} Hz in IT and {other} Hz in XM"
+                );
+            }
+        }
     }
 }

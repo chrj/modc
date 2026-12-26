@@ -2,6 +2,8 @@
 
 An effect changes how a note or the song plays. This guide describes the Impulse Tracker effects that are useful in modc, with the size of each change.
 
+For the effects that are possible in an XM module, refer to [XM modules](xm.md).
+
 ## How to write an effect
 
 You can write an effect as a name or as a code. `C-5/vibrato(8,4)` and `C-5/H84` have the same result.

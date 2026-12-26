@@ -35,16 +35,18 @@ fn compile(options: &Options) -> Result<Vec<u8>, String> {
     let source = std::fs::read_to_string(input)
         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
     let directory = input.parent().unwrap_or(Path::new(""));
-    let describe = |error| match error {
-        modc::Error::Syntax { .. } => modc::syntax_errors(&source)
-            .iter()
-            .map(|error| format!("{}:{error}", input.display()))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        error => format!("{}: {error}", input.display()),
+    let describe = |error: &modc::Error| match error {
+        modc::Error::Syntax { .. } | modc::Error::Unsupported { .. } => {
+            format!("{}:{error}", input.display())
+        }
+        _ => format!("{}: {error}", input.display()),
     };
-    let module = modc::compile(&source, directory).map_err(describe)?;
-    let warnings = modc::warnings(&source).map_err(describe)?;
+    let module = modc::compile_as(&source, directory, options.format, options.differences)
+        .map_err(|errors| {
+            let errors: Vec<String> = errors.iter().map(describe).collect();
+            errors.join("\n")
+        })?;
+    let warnings = modc::warnings_as(&source, options.format).map_err(|error| describe(&error))?;
     for warning in &warnings {
         eprintln!("{}:{warning}", input.display());
     }

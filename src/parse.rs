@@ -266,10 +266,14 @@ enum Block {
 #[derive(Default)]
 struct Parser {
     header: Option<(String, u8, u8)>,
+    /// The position of the `song` line.
+    song_place: Position,
     samples: Vec<Sample>,
     /// The position of each sample.
     sample_places: Vec<Position>,
     instruments: Vec<Instrument>,
+    /// The position of each instrument.
+    instrument_places: Vec<Position>,
     phrases: Vec<Phrase>,
     patterns: Vec<OpenPattern>,
     order: Vec<usize>,
@@ -286,8 +290,12 @@ struct Parser {
 /// The positions of the parts of a [`Song`] in the source text.
 #[derive(Debug, Default)]
 pub struct Places {
+    /// The `song` line.
+    pub song: Position,
     /// The declaration of each sample.
     pub samples: Vec<Position>,
+    /// The declaration of each instrument.
+    pub instruments: Vec<Position>,
     /// The declaration of each pattern.
     pub patterns: Vec<Position>,
     /// Each cell, with the indexes of its pattern, its track and its row. An empty row that is
@@ -516,6 +524,7 @@ impl Parser {
             }
         }
         self.header = Some((title.quoted()?.to_string(), tempo, speed));
+        self.song_place = keyword.at;
         Ok(())
     }
 
@@ -658,6 +667,7 @@ impl Parser {
             self.broken.push(instrument.name);
         } else {
             self.instruments.push(instrument);
+            self.instrument_places.push(keyword.at);
         }
         Ok(())
     }
@@ -969,6 +979,8 @@ impl Parser {
         };
 
         let places = Places {
+            song: self.song_place,
+            instruments: self.instrument_places,
             samples: self.sample_places,
             patterns: self.patterns.iter().map(|pattern| pattern.at).collect(),
             cells: Vec::new(),

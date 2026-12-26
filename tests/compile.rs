@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use modc::Error;
+use modc::{Differences, Error, Format};
 
 const SONG: &str = "song \"T\"\nsample a \"a.wav\"\npattern p rows=32 {\na: x .*31\n}\norder p";
 
@@ -146,4 +146,100 @@ fn shows_errors_and_warnings_and_can_refuse_warnings() {
     assert_eq!(run(&bad, &[]), (true, warning.to_string()));
     assert!(module.exists());
     assert_eq!(run(SONG, &["--deny-warnings"]), (true, String::new()));
+}
+
+#[test]
+fn makes_a_module_for_each_format() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("formats");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("a.wav"), WAV).unwrap();
+    let cases: [(&str, &[u8]); 2] = [("s.it", b"IMPM"), ("s.xm", b"Extended Module: ")];
+    for (name, start) in cases {
+        let format = Format::from_path(Path::new(name)).unwrap();
+        let module = modc::compile_as(SONG, &directory, format, Differences::Allow).unwrap();
+        assert!(module.starts_with(start), "{name}");
+    }
+    assert_eq!(Format::from_path(Path::new("s.mod")), None);
+}
+
+#[test]
+fn shows_all_the_parts_that_a_format_cannot_contain() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("unsupported");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("a.wav"), WAV).unwrap();
+    let song = SONG.replace("a: x .*31", "a: x/M20 . Z40 .*29");
+    std::fs::write(directory.join("s.modc"), &song).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_modc"))
+        .args(["s.modc", "-o", "s.xm"])
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        concat!(
+            "s.modc:4:4: XM has no equivalent for the effect `M20`. Remove it, or write an IT module\n",
+            "s.modc:4:12: XM has no equivalent for the effect `Z40`. Remove it, or write an IT module\n",
+        )
+    );
+    assert!(!directory.join("s.xm").exists());
+
+    let errors = modc::compile_as(&song, &directory, Format::Xm, Differences::Allow).unwrap_err();
+    assert!(matches!(
+        errors[..],
+        [
+            Error::Unsupported {
+                line: 4,
+                column: 4,
+                ..
+            },
+            Error::Unsupported {
+                line: 4,
+                column: 12,
+                ..
+            }
+        ]
+    ));
+}
+
+#[test]
+fn warns_of_different_sounds_and_can_refuse_them() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("strict");
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("a.wav"), WAV).unwrap();
+    let song = SONG.replace("a: x .*31", "a: x/H84 .*31");
+    std::fs::write(directory.join("s.modc"), song).unwrap();
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_modc"))
+            .args(args)
+            .current_dir(&directory)
+            .output()
+            .unwrap()
+    };
+    let refused = run(&["s.modc", "-o", "s.xm", "--strict"]);
+    assert!(!refused.status.success());
+    let errors = String::from_utf8(refused.stderr).unwrap();
+    assert!(
+        errors.starts_with("s.modc:4:4: in XM, the vibrato is slower"),
+        "{errors}"
+    );
+    assert!(!directory.join("s.xm").exists());
+
+    let allowed = run(&["s.modc", "-o", "s.xm"]);
+    assert!(allowed.status.success());
+    assert!(directory.join("s.xm").exists());
+    let warnings = String::from_utf8(allowed.stderr).unwrap();
+    assert!(
+        warnings.starts_with("s.modc:4:4: warning: in XM, the vibrato is slower"),
+        "{warnings}"
+    );
+    assert!(!run(&["s.modc", "-o", "s.xm", "--deny-warnings"])
+        .status
+        .success());
+
+    // An IT module has no differences.
+    let it = run(&["s.modc", "--strict"]);
+    assert!(it.status.success());
+    assert_eq!(it.stderr, b"");
 }
