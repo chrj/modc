@@ -248,6 +248,15 @@ Each sample and each instrument has its own channel. If a pattern has two tracks
 
 - modc writes only IT modules.
 
+## Tests
+
+```sh
+cargo test                               # does not need a player
+cargo test --test playback -- --ignored  # plays modules with ffmpeg and measures the audio
+```
+
+For the second command, `ffmpeg` must have libopenmpt support.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
