@@ -4,9 +4,10 @@
 //! Impulse Tracker. If a part of the song has no equivalent, the writer reports an error.
 
 mod cells;
+mod flow;
 
-use cells::{Before, Cell, Rules, Track, Tuning};
-use std::ops::RangeInclusive;
+use cells::{Cell, Rules, State, Track, Tuning};
+use flow::Step;
 
 use crate::module::{
     self, assign_channels, c5_speed, check_limit, loop_range, number_sounds, pattern_voices, text,
@@ -115,19 +116,28 @@ pub fn write(
         })
         .collect();
     let rules = Rules::new(song, is_strict);
-    let starts = starts(song, &voices, &rules.speeds);
-    let patterns: Vec<Vec<Cell>> = (0..song.patterns.len())
-        .map(|index| {
-            let translation = Translation {
-                song,
-                voices: &voices,
-                sounds: &sounds,
-                tunings: &tunings,
-                rules: &rules,
-            };
-            translation.pattern(index, &starts[index], places, &mut problems)
-        })
+    let translation = Translation {
+        song,
+        places,
+        voices: &voices,
+        sounds: &sounds,
+        tunings: &tunings,
+        rules: &rules,
+        steps: &flow::steps(song),
+    };
+    let channels = channel_count(&voices);
+    let mut patterns: Vec<Vec<Cell>> = song
+        .patterns
+        .iter()
+        .map(|pattern| vec![Cell::default(); pattern.rows * channels])
         .collect();
+    for channel in 0..voices.len() {
+        problems.extend(translation.channel(channel, &mut patterns));
+    }
+    for (pattern, places) in song.patterns.iter().zip(&places.cells) {
+        problems.extend(translation.jumps(pattern, places));
+        problems.extend(mixed_rows(pattern, places));
+    }
     if !problems.is_empty() {
         problems.sort();
         // The notes of a chord and the echo of a note have the same position.
@@ -135,7 +145,6 @@ pub fn write(
         return Err(Error::Unsupported(problems));
     }
 
-    let channels = channel_count(&voices);
     let mut out = header(song, channels, sounds.len());
     for (pattern, cells) in song.patterns.iter().zip(&patterns) {
         out.extend(pack_pattern(pattern.rows, cells));
@@ -206,75 +215,82 @@ fn tuning(rate: u32) -> Tuning {
     }
 }
 
-/// Finds the conditions of each voice at the start of each pattern, for all its entries in the
-/// order.
-fn starts(song: &Song, voices: &[Voice], speeds: &RangeInclusive<u8>) -> Vec<Vec<Before>> {
-    let mut starts = vec![vec![Before::default(); voices.len()]; song.patterns.len()];
-    let mut now = vec![Before::START; voices.len()];
-    for &index in &song.order {
-        for (start, now) in starts[index].iter_mut().zip(&now) {
-            *start = start.or(*now);
-        }
-        let pattern = &song.patterns[index];
-        for (track, voice) in pattern.tracks.iter().zip(pattern_voices(pattern)) {
-            if let Some(channel) = voices.iter().position(|v| *v == voice) {
-                now[channel] = track
-                    .cells
-                    .iter()
-                    .fold(now[channel], |before, cell| before.after(cell, speeds));
-            }
-        }
-    }
-    starts
-}
-
 struct Translation<'a> {
     song: &'a Song,
+    places: &'a Places,
     voices: &'a [Voice],
     sounds: &'a [Source],
     tunings: &'a [Tuning],
     rules: &'a Rules,
+    steps: &'a [Step],
 }
 
 impl Translation<'_> {
-    /// Gives the cells of a pattern, row by row, with one cell for each channel.
-    fn pattern(
-        &self,
-        index: usize,
-        starts: &[Before],
-        places: &Places,
-        problems: &mut Vec<Problem>,
-    ) -> Vec<Cell> {
-        let pattern = &self.song.patterns[index];
-        let channels = channel_count(self.voices);
-        let mut cells = vec![Cell::default(); pattern.rows * channels];
-        for (position, voice) in pattern_voices(pattern).enumerate() {
-            let channel = self.voices.iter().position(|v| *v == voice);
-            let sound = self.sounds.iter().position(|sound| *sound == voice.source);
-            let (Some(channel), Some(sound)) = (channel, sound) else {
+    /// Translates all cells of a channel, and gives the cells that XM cannot contain. `patterns`
+    /// has the cells of each pattern, row by row, with one cell for each channel.
+    fn channel(&self, channel: usize, patterns: &mut [Vec<Cell>]) -> Vec<Problem> {
+        let voice = self.voices[channel];
+        let Some(sound) = self.sounds.iter().position(|sound| *sound == voice.source) else {
+            return Vec::new();
+        };
+        let number = sound as u8 + 1;
+        let mut track = Track::new(self.song, voice, self.tunings, number, self.rules);
+        // The position of the track in each pattern.
+        let positions: Vec<Option<usize>> = self
+            .song
+            .patterns
+            .iter()
+            .map(|pattern| pattern_voices(pattern).position(|v| v == voice))
+            .collect();
+        let states = self.states(&mut track, &positions);
+
+        let mut problems = Vec::new();
+        for (index, pattern) in self.song.patterns.iter().enumerate() {
+            let Some(position) = positions[index] else {
                 continue;
             };
-            let number = sound as u8 + 1;
-            let mut track = Track::new(
-                self.song,
-                voice,
-                self.tunings,
-                number,
-                self.rules,
-                starts[channel],
-            );
+            track.state = State::START;
             for (row, cell) in pattern.tracks[position].cells.iter().enumerate() {
+                // A row that never plays comes after the previous row.
+                track.state = states[index][row].unwrap_or(track.state);
                 match track.next(row, cell) {
-                    Ok(cell) => cells[row * channels + channel] = cell,
+                    Ok(cell) => patterns[index][row * channel_count(self.voices) + channel] = cell,
                     Err(reason) => problems.push(Problem {
-                        at: places.cells[index][position][row],
+                        at: self.places.cells[index][position][row],
                         reason,
                     }),
                 }
             }
         }
-        problems.extend(self.jumps(pattern, &places.cells[index]));
-        cells
+        problems
+    }
+
+    /// Finds the state of a channel before each row of each pattern, for all uses of the pattern.
+    fn states(&self, track: &mut Track, positions: &[Option<usize>]) -> Vec<Vec<Option<State>>> {
+        let states = flow::states(self.steps, |step, state| {
+            let Some(position) = positions[step.pattern] else {
+                return state;
+            };
+            track.state = state;
+            let cell = &self.song.patterns[step.pattern].tracks[position].cells[step.row];
+            // `Translation::channel` translates the cell again and reports its error.
+            let _ = track.next(step.row, cell);
+            track.state
+        });
+        let mut rows: Vec<Vec<Option<State>>> = self
+            .song
+            .patterns
+            .iter()
+            .map(|pattern| vec![None; pattern.rows])
+            .collect();
+        for (step, state) in self.steps.iter().zip(states) {
+            let row = &mut rows[step.pattern][step.row];
+            *row = match (*row, state) {
+                (Some(a), Some(b)) => Some(a.or(b)),
+                (a, b) => a.or(b),
+            };
+        }
+        rows
     }
 
     /// Finds the rows where a player ignores the row number of `C`, because a `B` follows it.
@@ -302,6 +318,32 @@ impl Translation<'_> {
             })
             .collect()
     }
+}
+
+/// Finds the rows with two effects that XM can only play in different rows.
+fn mixed_rows(pattern: &Pattern, places: &[Vec<Position>]) -> Vec<Problem> {
+    let mut problems = Vec::new();
+    for row in 0..pattern.rows {
+        let has = |letters: &str| {
+            let mut effects = pattern.tracks.iter().filter_map(|t| t.cells[row].effect);
+            effects.any(|effect| letters.contains(effect.letter()))
+        };
+        let has_loop_end = flow::has_loop_end(pattern, row);
+        for (track, places) in pattern.tracks.iter().zip(places) {
+            let effect = track.cells[row].effect.map(|e| (e.letter(), e.parameter()));
+            let reason = match effect {
+                Some(('S', 0xB1..=0xBF)) if has("BC") => "in XM, a loop does not end correctly in a row with `B` or `C`. Write `B` or `C` in a different row",
+                Some(('S', 0xE1..=0xEF)) if has_loop_end => "in XM, a loop does not end correctly in a row that `SE` repeats. Write `SE` in a different row",
+                Some(('S', 0xE1..=0xEF)) if has("DEFGKLP") => "in XM, a slide has a different length in a row that `SE` repeats. Write `SE` in a row without a slide",
+                _ => continue,
+            };
+            problems.push(Problem {
+                at: places[row],
+                reason: reason.to_string(),
+            });
+        }
+    }
+    problems
 }
 
 /// An envelope with the points and the marks of XM.
@@ -895,6 +937,89 @@ mod tests {
         let audio = [audio(8363, &[0; 9])];
         assert!(compile(&song("a b a b"), &audio).is_ok());
         assert!(problems(&song("a b b"))[0].starts_with("7:4: this cell can come after a note"));
+    }
+
+    /// A song with the patterns `a` and `b` in the order `a b`.
+    fn two_patterns(a: &str, b: &str) -> String {
+        format!(
+            "song \"T\"\nsample s \"s\" loop=all volume=40\npattern a rows=32 {{\ns: {a}\n}}\npattern b rows=32 {{\ns: {b}\n}}\norder a b"
+        )
+    }
+
+    #[test]
+    fn follows_the_jumps_and_the_loops() {
+        // A row of the pattern `b`, with the note, the instrument, the volume, the effect and the
+        // parameter of its cell.
+        let cases = [
+            // The `^^` after the jump does not play, so the note of `a` continues.
+            ("C-5 C00 ^^ .*29", "E-5/G08 .*31", 0, [53, 0, 56, 3, 8]),
+            ("C-5 C00 ^^ .*29", ":20 .*31", 0, [0, 0, 36, 0, 0]),
+            ("C-5 B01 ^^ .*29", ":20 .*31", 0, [0, 0, 36, 0, 0]),
+            // The first note of `b` does not play, so the slide starts a note.
+            (".*31 C04", "C-5 .*3 E-5/G08 .*27", 4, [53, 1, 0, 0, 0]),
+            // All ways to the cell have the same parameter.
+            ("C-5 .*31", "C-5/D04 D00 .*30", 1, [0, 0, 0, 10, 4]),
+        ];
+        for (a, b, row, expected) in cases {
+            let song = two_patterns(a, b);
+            let bytes = compile(&song, &[audio(8363, &[0; 9])]).unwrap();
+            // The packed cells of `a`, and then the header of `b`.
+            let start = 336 + 9 + usize::from(u16::from_le_bytes([bytes[343], bytes[344]])) + 9;
+            let mut cells = bytes[start..].iter().copied();
+            let mut next = || -> [u8; 5] {
+                let mask = cells.next().unwrap();
+                std::array::from_fn(|bit| match mask >> bit & 1 {
+                    1 => cells.next().unwrap(),
+                    _ => 0,
+                })
+            };
+            // Each row has 2 channels.
+            assert_eq!(
+                (0..=row * 2).map(|_| next()).last(),
+                Some(expected),
+                "{a}, {b}"
+            );
+        }
+    }
+
+    #[test]
+    fn reports_cells_with_different_results_after_jumps() {
+        let ambiguous = "this cell can come after a note and also after a silence";
+        let repeat = "`D00` repeats a parameter, but this track";
+        let slide = "in XM, a slide has a different length";
+        let cases = [
+            (":10/SB0 C-5 SB1 .*29", ".*32", "4:4: ", ambiguous),
+            (":10 C-5 .*29 B00", ".*32", "4:4: ", ambiguous),
+            // The jump goes to the row after `D04`.
+            ("C-5 .*30 C02", "D04 . D00 .*29", "7:10: ", repeat),
+            (
+                "C-5 .*30 C02",
+                "SB0 . SB1 .*29",
+                "7:10: ",
+                "in XM, a loop needs an `SB0`",
+            ),
+            (
+                "SB0 . SB1 .*29\ns: . . C00 .*29",
+                ".*32",
+                "4:10: ",
+                "in XM, a loop does not end correctly in a row with `B` or `C`",
+            ),
+            (
+                "SB0 . SB1 .*29\ns: . . SE1 .*29",
+                ".*32",
+                "5:8: ",
+                "in XM, a loop does not end correctly in a row that `SE`",
+            ),
+            ("C-5 D04 .*30\ns: . SE1 .*30", ".*32", "5:6: ", slide),
+        ];
+        for (a, b, at, reason) in cases {
+            let problems = problems(&two_patterns(a, b));
+            assert_eq!(problems.len(), 1, "{a}, {b}: {problems:#?}");
+            assert!(
+                problems[0].starts_with(&format!("{at}{reason}")),
+                "{a}, {b}: {problems:#?}"
+            );
+        }
     }
 
     #[test]

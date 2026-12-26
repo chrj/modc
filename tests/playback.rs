@@ -289,6 +289,10 @@ fn an_xm_module_plays_the_same_as_an_it_module() {
         "l: x .*6 == .*8 G-5 .*15",
         "n: x . . == . . x:30 ^^ .*24",
         "i: C-5 . . G-5/G08 G00 G00 .*3 == .*22",
+        // Jumps and loops
+        "s: C-5 C00 ^^ .*29\n}\npattern q rows=32 {\ns: E-5/G08 .*5 :20 .*25",
+        "s: C-5 ^^ .*29 C04\n}\npattern q rows=32 {\ns: C-5 .*3 E-5/G08 .*27",
+        "s: C-5/SB0 E-5/G10 . ^^ SB2 .*27\n}\npattern q rows=32 {\ns: x .*31",
     ];
     for tracks in cases {
         let song = format!(
@@ -298,7 +302,12 @@ fn an_xm_module_plays_the_same_as_an_it_module() {
              instrument i s volume=40 volume-envelope=0:20,5:64:sustain,30:10 fade=64\n\
              instrument l s volume-envelope=0:64:loop,6:20:sustain,12:64:loop fade=32\n\
              instrument n s fade=100\n\
-             pattern p rows=32 {{\n{tracks}\n}}\norder p"
+             pattern p rows=32 {{\n{tracks}\n}}\norder p{}",
+            if tracks.contains("pattern q") {
+                " q"
+            } else {
+                ""
+            }
         );
         let it = play_as(&directory, &song, Format::It);
         let xm = play_as(&directory, &song, Format::Xm);
