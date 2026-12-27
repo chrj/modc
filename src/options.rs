@@ -7,8 +7,8 @@ use modc::{Differences, Format};
 pub const USAGE: &str = "\
 usage: modc SONG.modc [-o MODULE] [--strict] [--deny-warnings] [--watch [--play COMMAND]]
 
-  -o MODULE        write the module to this file. The extension `.it` or `.xm` selects the
-                   format. The default is SONG.it
+  -o MODULE        write the module to this file. The extension `.it`, `.xm` or `.mod`
+                   selects the format. The default is SONG.it
   --strict         do not write the module if an effect has a different sound in its format
   --deny-warnings  do not write the module if the song has warnings
   --watch          compile again after each change to the song or its samples
@@ -84,7 +84,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         None if output.extension().is_none() => Format::It,
         None => {
             return Err(format!(
-                "modc cannot write the format of {}. Use the extension `.it` or `.xm`",
+                "modc cannot write the format of {}. Use the extension `.it`, `.xm` or `.mod`",
                 output.display()
             ))
         }
@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn parses_commands() {
-        let cases: [(&[&str], Command); 9] = [
+        let cases: [(&[&str], Command); 10] = [
             (&["a.modc", "--help"], Command::Help),
             (&["a.modc"], Command::Build(options("a.modc", "a.it"))),
             (
@@ -147,6 +147,13 @@ mod tests {
                 Command::Build(Options {
                     format: Format::Xm,
                     ..options("a.modc", "b.XM")
+                }),
+            ),
+            (
+                &["-o", "b.mod", "a.modc"],
+                Command::Build(Options {
+                    format: Format::Mod,
+                    ..options("a.modc", "b.mod")
                 }),
             ),
             (
@@ -199,8 +206,8 @@ mod tests {
             (&["a.modc", "b.modc"], "`b.modc` is a second song"),
             (&["a.it"], "the output would replace the source file a.it"),
             (
-                &["a.modc", "-o", "a.mod"],
-                "modc cannot write the format of a.mod",
+                &["a.modc", "-o", "a.s3m"],
+                "modc cannot write the format of a.s3m",
             ),
             (&["a.modc", "--play", "x"], "`--play` works only with"),
             (

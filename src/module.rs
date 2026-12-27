@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use crate::song::{Loop, Pattern, Sample, Song, Source};
+use crate::effect::Effect;
+use crate::parse::{Places, Position};
+use crate::song::{Instrument, Level, Loop, NewNote, Pattern, Sample, Song, Source, Tone};
 use crate::wav::Audio;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +54,56 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// The reason that a writer does not make a module.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The parts of the song that the format cannot contain, in the order of the source text.
+    Unsupported(Vec<Problem>),
+    Module(Error),
+}
+
+impl From<Error> for Refusal {
+    fn from(error: Error) -> Refusal {
+        Refusal::Module(error)
+    }
+}
+
+/// A part of the song that a format cannot contain, or an effect with a different sound.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Problem {
+    pub at: Position,
+    pub reason: String,
+}
+
+/// Finds the effects that have a different sound in a format. The result has one item for each
+/// difference, with the first position in the source text.
+pub fn differences(
+    format: &str,
+    song: &Song,
+    places: &Places,
+    difference: impl Fn(Effect) -> Option<&'static str>,
+) -> Vec<Problem> {
+    let mut found: Vec<Problem> = Vec::new();
+    for (pattern, places) in song.patterns.iter().zip(&places.cells) {
+        for (track, places) in pattern.tracks.iter().zip(places) {
+            for (cell, &at) in track.cells.iter().zip(places) {
+                let Some(difference) = cell.effect.and_then(&difference) else {
+                    continue;
+                };
+                let reason = format!(
+                    "in {format}, {difference}. This is the first use. To find all uses, compile with `--strict`"
+                );
+                match found.iter_mut().find(|other| other.reason == reason) {
+                    Some(other) => other.at = other.at.min(at),
+                    None => found.push(Problem { at, reason }),
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
 
 /// A voice of the song: a sound, and which of its tracks in a pattern this is.
 ///
@@ -122,6 +174,32 @@ pub fn pattern_voices(pattern: &Pattern) -> impl Iterator<Item = Voice> + '_ {
                 .filter(|earlier| earlier.source == track.source)
                 .count(),
         })
+}
+
+/// Finds the options of an instrument that XM and MOD do not have.
+pub fn missing_options(format: &str, instrument: &Instrument) -> Vec<String> {
+    [
+        ("new-note", instrument.new_note != NewNote::Cut),
+        ("duplicate", instrument.duplicate_check.is_some()),
+        ("volume-swing", instrument.volume_swing > 0),
+        ("pan-swing", instrument.pan_swing != Level::MIN),
+        ("cutoff", instrument.cutoff.is_some()),
+        ("resonance", instrument.resonance.is_some()),
+        (
+            "pitch-envelope",
+            matches!(instrument.tone, Some(Tone::Pitch(_))),
+        ),
+        (
+            "filter-envelope",
+            matches!(instrument.tone, Some(Tone::Filter(_))),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, is_used)| *is_used)
+    .map(|(option, _)| {
+        format!("{format} has no equivalent for the option `{option}`. Remove it, or write an IT module")
+    })
+    .collect()
 }
 
 /// The first frame of the loop of a sample, and the first frame after the loop.
