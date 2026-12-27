@@ -22,6 +22,11 @@ impl Note {
     pub const C5: Note = Note(60);
     pub const MAX: Note = Note(119);
 
+    /// Gives the note with a number from 0 to 119.
+    pub fn new(number: u8) -> Option<Note> {
+        (number <= Note::MAX.0).then_some(Note(number))
+    }
+
     /// Parses tracker notation: `C-5` or `F#4`.
     pub fn parse(text: &str) -> Option<Note> {
         let &[letter, accidental, octave] = text.as_bytes() else {
@@ -56,7 +61,7 @@ impl Note {
             .map(Note)
     }
 
-    pub fn number(self) -> u8 {
+    pub const fn number(self) -> u8 {
         self.0
     }
 }
@@ -207,6 +212,12 @@ pub struct Zone {
     pub sample: usize,
     pub low: Note,
     pub high: Note,
+}
+
+impl Instrument {
+    pub fn has_envelope(&self) -> bool {
+        self.volume_envelope.is_some() || self.pan_envelope.is_some() || self.tone.is_some()
+    }
 }
 
 impl Zone {

@@ -311,7 +311,7 @@ fn held_part(envelope: &Envelope, released: bool) -> Option<Span> {
 }
 
 /// The change of the volume in one row by the parameter of `D`, `N` or `W`.
-fn volume_change(parameter: u8, speed: i32) -> i32 {
+pub fn volume_change(parameter: u8, speed: i32) -> i32 {
     let (up, down) = (i32::from(parameter >> 4), i32::from(parameter & 0xF));
     match (up, down) {
         (up, 0) => up * (speed - 1),

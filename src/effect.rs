@@ -9,6 +9,13 @@ pub struct Effect {
 }
 
 impl Effect {
+    /// Makes an effect from a command, from 1 (`A`) to 26 (`Z`), and a parameter.
+    pub fn new(command: u8, parameter: u8) -> Option<Effect> {
+        (1..=26)
+            .contains(&command)
+            .then_some(Effect { command, parameter })
+    }
+
     /// Parses a letter and two hexadecimal digits: `A02`.
     pub fn parse(text: &str) -> Option<Effect> {
         let &[letter @ b'A'..=b'Z', high, low] = text.as_bytes() else {
@@ -68,6 +75,21 @@ impl Effect {
             command: letter - b'A' + 1,
             parameter,
         })
+    }
+
+    /// Sets the pan of the channel, from 0 (left) to 255 (right).
+    pub fn pan(position: u8) -> Option<Effect> {
+        Effect::new(b'X' - b'A' + 1, position)
+    }
+
+    /// Sets the volume of the channel, from 0 to 64.
+    pub fn channel_volume(volume: u8) -> Option<Effect> {
+        Effect::new(b'M' - b'A' + 1, volume)
+    }
+
+    /// Sets the volume of the song, from 0 to 128.
+    pub fn song_volume(volume: u8) -> Option<Effect> {
+        Effect::new(b'V' - b'A' + 1, volume)
     }
 
     /// Makes an arpeggio from two distances in semitones. The limit of each distance is 15.

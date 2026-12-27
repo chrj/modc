@@ -24,7 +24,8 @@ const FLAG_STEREO: u16 = 1;
 const FLAG_INSTRUMENTS: u16 = 4;
 const FLAG_LINEAR_SLIDES: u16 = 8;
 const GLOBAL_VOLUME: u8 = 128;
-const MIX_VOLUME: u8 = 48;
+pub const MIX_VOLUME: u8 = 48;
+pub const SEPARATION: u8 = 128;
 const PAN_CENTER: u8 = 32;
 const CHANNEL_OFF: u8 = 128;
 const ORDER_END: u8 = 255;
@@ -136,7 +137,14 @@ fn header(song: &Song, channels: usize, instruments: usize) -> Vec<u8> {
     ] {
         out.extend(value.to_le_bytes());
     }
-    out.extend([GLOBAL_VOLUME, MIX_VOLUME, song.speed, song.tempo, 128, 0]);
+    out.extend([
+        GLOBAL_VOLUME,
+        MIX_VOLUME,
+        song.speed,
+        song.tempo,
+        SEPARATION,
+        0,
+    ]);
     // The song message (length and offset) and the reserved field.
     out.extend([0; 10]);
     out.extend((0..MAX_CHANNELS).map(|channel| {

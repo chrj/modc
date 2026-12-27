@@ -129,6 +129,28 @@ pub fn read(bytes: &[u8]) -> Result<Audio, Error> {
     Ok(Audio { rate, frames })
 }
 
+/// Makes the bytes of a WAV file with 16 bits for each frame.
+///
+/// The result is `None` if the audio is too long for the format.
+pub fn write(audio: &Audio) -> Option<Vec<u8>> {
+    const FORMAT_SIZE: u32 = 16;
+    let size = u32::try_from(audio.frames.len()).ok()?.checked_mul(2)?;
+    let mut out = b"RIFF".to_vec();
+    out.extend(size.checked_add(36)?.to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(FORMAT_SIZE.to_le_bytes());
+    out.extend(FORMAT_PCM.to_le_bytes());
+    out.extend(1u16.to_le_bytes());
+    out.extend(audio.rate.to_le_bytes());
+    out.extend(audio.rate.wrapping_mul(2).to_le_bytes());
+    out.extend(2u16.to_le_bytes());
+    out.extend(16u16.to_le_bytes());
+    out.extend(b"data");
+    out.extend(size.to_le_bytes());
+    out.extend(audio.frames.iter().flat_map(|frame| frame.to_le_bytes()));
+    Some(out)
+}
+
 fn find_chunk<'a>(bytes: &'a [u8], id: &[u8; 4]) -> Result<Option<&'a [u8]>, Error> {
     let mut offset = 12;
     while offset + 8 <= bytes.len() {

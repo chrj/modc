@@ -6,11 +6,14 @@ use modc::{Differences, Format};
 
 pub const USAGE: &str = "\
 usage: modc SONG.modc [-o MODULE] [--strict] [--deny-warnings] [--watch [--play COMMAND]]
+       modc MODULE.it [-o SONG.modc] [--deny-warnings]
+
+The second form converts an IT module to source text and WAV files.
 
   -o MODULE        write the module to this file. The extension `.it`, `.xm` or `.mod`
                    selects the format. The default is SONG.it
   --strict         do not write the module if an effect has a different sound in its format
-  --deny-warnings  do not write the module if the song has warnings
+  --deny-warnings  do not write files if there are warnings
   --watch          compile again after each change to the song or its samples
   --play COMMAND   start COMMAND with the module after each compilation";
 
@@ -35,6 +38,12 @@ pub struct Player {
 pub enum Command {
     Help,
     Build(Options),
+    /// Writes the source text of a module.
+    Convert {
+        input: PathBuf,
+        output: PathBuf,
+        deny_warnings: bool,
+    },
     Watch {
         options: Options,
         player: Option<Player>,
@@ -71,6 +80,35 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     }
 
     let input = input.ok_or(USAGE)?;
+    match Format::from_path(&input) {
+        None => {}
+        Some(Format::It) => {
+            if watch || player.is_some() || differences == Differences::Refuse {
+                return Err(format!(
+                    "`--strict`, `--watch` and `--play` do not work with the module {}. Remove them",
+                    input.display()
+                ));
+            }
+            let output = output.unwrap_or_else(|| input.with_extension("modc"));
+            if Format::from_path(&output).is_some() {
+                return Err(format!(
+                    "modc converts a module only to source text, but {} is the name of a module. Use the extension `.modc`",
+                    output.display()
+                ));
+            }
+            return Ok(Command::Convert {
+                input,
+                output,
+                deny_warnings,
+            });
+        }
+        Some(_) => {
+            return Err(format!(
+                "modc can convert only IT modules to source text. Open {} in OpenMPT and save it as an IT module",
+                input.display()
+            ))
+        }
+    }
     let output = output.unwrap_or_else(|| input.with_extension("it"));
     if input == output {
         return Err(format!(
@@ -135,7 +173,7 @@ mod tests {
 
     #[test]
     fn parses_commands() {
-        let cases: [(&[&str], Command); 10] = [
+        let cases: [(&[&str], Command); 12] = [
             (&["a.modc", "--help"], Command::Help),
             (&["a.modc"], Command::Build(options("a.modc", "a.it"))),
             (
@@ -159,6 +197,22 @@ mod tests {
             (
                 &["-o", "/dev/stdout", "a.modc"],
                 Command::Build(options("a.modc", "/dev/stdout")),
+            ),
+            (
+                &["a.it"],
+                Command::Convert {
+                    input: PathBuf::from("a.it"),
+                    output: PathBuf::from("a.modc"),
+                    deny_warnings: false,
+                },
+            ),
+            (
+                &["b/a.IT", "--deny-warnings", "-o", "c.txt"],
+                Command::Convert {
+                    input: PathBuf::from("b/a.IT"),
+                    output: PathBuf::from("c.txt"),
+                    deny_warnings: true,
+                },
             ),
             (
                 &["--strict", "a.modc"],
@@ -199,12 +253,24 @@ mod tests {
 
     #[test]
     fn rejects_bad_command_lines() {
-        let cases: [(&[&str], &str); 8] = [
+        let cases: [(&[&str], &str); 11] = [
             (&[], "usage: modc"),
             (&["a.modc", "-o"], "`-o` has no value"),
             (&["a.modc", "--loud"], "unknown option `--loud`"),
             (&["a.modc", "b.modc"], "`b.modc` is a second song"),
-            (&["a.it"], "the output would replace the source file a.it"),
+            (
+                &["a", "-o", "a"],
+                "the output would replace the source file a.",
+            ),
+            (
+                &["a.it", "--strict"],
+                "`--strict`, `--watch` and `--play` do not work with the module a.it",
+            ),
+            (
+                &["a.it", "-o", "a.xm"],
+                "modc converts a module only to source text",
+            ),
+            (&["a.xm"], "modc can convert only IT modules to source text"),
             (
                 &["a.modc", "-o", "a.s3m"],
                 "modc cannot write the format of a.s3m",

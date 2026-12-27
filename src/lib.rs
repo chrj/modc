@@ -5,6 +5,7 @@
 mod channel;
 mod check;
 mod chord;
+mod convert;
 mod effect;
 mod flow;
 mod it;
@@ -61,6 +62,12 @@ pub enum Error {
         /// The cause and the correction.
         reason: String,
     },
+    /// The bytes are not a module that [`convert`] can read.
+    #[non_exhaustive]
+    ReadModule {
+        /// The cause and the correction.
+        reason: String,
+    },
     /// The song is too large for the format of the module, or a loop is not correct.
     #[non_exhaustive]
     Module {
@@ -88,7 +95,7 @@ impl fmt::Display for Error {
             Error::DecodeSample { path, reason } => {
                 write!(f, "cannot use the sample {}: {reason}", path.display())
             }
-            Error::Module { reason } => f.write_str(reason),
+            Error::ReadModule { reason } | Error::Module { reason } => f.write_str(reason),
         }
     }
 }
@@ -100,6 +107,7 @@ impl std::error::Error for Error {
             Error::Syntax { .. }
             | Error::DecodeSample { .. }
             | Error::Unsupported { .. }
+            | Error::ReadModule { .. }
             | Error::Module { .. } => None,
         }
     }
@@ -297,6 +305,34 @@ pub fn sample_paths(source: &str, directory: &Path) -> Result<Vec<PathBuf>, Erro
         .iter()
         .map(|sample| directory.join(&sample.path))
         .collect())
+}
+
+/// The source text and the samples of a module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Converted {
+    /// The source text.
+    pub source: String,
+    /// The path and the bytes of each WAV file. The paths are relative to the source file.
+    pub samples: Vec<(PathBuf, Vec<u8>)>,
+    /// The parts of the module that the source text does not contain, or that have a different
+    /// sound. The list has one item for each kind, with its first position in the module.
+    pub warnings: Vec<String>,
+}
+
+/// Converts an IT module to source text and WAV files.
+///
+/// `directory` is the directory of the WAV files in the source text. This function does not write
+/// files.
+pub fn convert(module: &[u8], directory: &Path) -> Result<Converted, Error> {
+    let converted = convert::convert(module, directory).map_err(|error| Error::ReadModule {
+        reason: error.to_string(),
+    })?;
+    Ok(Converted {
+        source: converted.source,
+        samples: converted.files,
+        warnings: converted.problems,
+    })
 }
 
 fn load(path: PathBuf) -> Result<wav::Audio, Error> {
