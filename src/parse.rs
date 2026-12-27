@@ -23,7 +23,7 @@ const COLON_USAGE: &str =
     "write a colon after the last option of the track: `lead chords=channels: C-5maj`";
 /// The words that start a declaration.
 const KEYWORDS: [&str; 6] = ["song", "sample", "instrument", "phrase", "pattern", "order"];
-const MAX_POINTS: usize = 25;
+pub const MAX_POINTS: usize = 25;
 const MAX_TICK: u16 = 9999;
 
 /// A syntax error. The line and the column start at 1.

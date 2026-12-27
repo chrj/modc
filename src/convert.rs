@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use crate::effect::Effect;
 use crate::it;
-use crate::parse::MAX_ORDER;
-use crate::song::{Cell, Event, Note, Pattern, Song, Source, Track, MAX_ROWS, MIN_ROWS};
+use crate::parse::{self, MAX_ORDER};
+use crate::song::{Cell, Event, Pattern, Song, Source, Track, MAX_ROWS, MIN_ROWS};
 use crate::wav;
 
 use cells::{ChannelCell, Converter, Rows, State};
@@ -127,6 +127,14 @@ pub fn convert(bytes: &[u8], directory: &Path) -> Result<Converted, read::Error>
             "module",
         );
     }
+    let source = print::print(&song, &module.message);
+    if let Err(errors) = parse::parse(&source) {
+        let parse::Error { line, reason, .. } = errors.first;
+        problems.add(
+            &format!("the text has an error in line {line}: {reason}"),
+            "module",
+        );
+    }
     let mut files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
     for (sample, audio) in song.samples.iter().zip(&sounds.audio) {
         if files.iter().any(|(path, _)| *path == sample.path) {
@@ -138,7 +146,7 @@ pub fn convert(bytes: &[u8], directory: &Path) -> Result<Converted, read::Error>
         }
     }
     Ok(Converted {
-        source: print::print(&song, &module.message),
+        source,
         files,
         problems: problems.texts(),
     })
@@ -244,7 +252,7 @@ fn play(
         let mut found = Problems::default();
         let mut rows = converter.pattern(index, &mut state, &mut found);
         if entry == 0 {
-            write_settings(converter, &mut rows, &mut found);
+            write_settings(converter, order, &mut rows, &mut found);
         }
         let pattern = (index, rows);
         let position = patterns.iter().position(|other| *other == pattern);
@@ -272,11 +280,17 @@ fn play(
 }
 
 /// Writes the start values of the channels and of the song as effects in the first pattern.
-fn write_settings(converter: &Converter, rows: &mut Rows, problems: &mut Problems) {
+fn write_settings(
+    converter: &Converter,
+    order: &[usize],
+    rows: &mut Rows,
+    problems: &mut Problems,
+) {
     if rows.is_empty() {
         return;
     }
     let module = converter.module;
+    let uses_channel_pan = channels_without_pan(converter, order);
     for (channel, settings) in module.channels.iter().enumerate() {
         let is_used = module
             .patterns
@@ -303,7 +317,7 @@ fn write_settings(converter: &Converter, rows: &mut Rows, problems: &mut Problem
         let has_pan = |cell: &ChannelCell| converter.sounds.has_pan(cell);
         let pan = match settings.pan {
             PAN_CENTER => None,
-            _ if !uses_channel_pan(converter, channel) => None,
+            _ if !uses_channel_pan[channel] => None,
             PAN_SURROUND => Effect::parse("S91"),
             pan => Effect::pan(pan.min(64).saturating_mul(4)),
         };
@@ -322,14 +336,23 @@ fn write_settings(converter: &Converter, rows: &mut Rows, problems: &mut Problem
     }
 }
 
-/// Tells if a channel has a note with a sample that has no pan.
-fn uses_channel_pan(converter: &Converter, channel: usize) -> bool {
-    let rows = converter.module.patterns.iter().flat_map(|p| &p.rows);
-    rows.map(|row| row[channel]).any(|cell| {
-        let note = cell.note.and_then(Note::new);
-        let found = cell.instrument.zip(note);
-        found.is_some_and(|(number, note)| !converter.sounds.is_panned(number, note))
-    })
+/// Finds the channels that play a note with a sample that has no pan.
+///
+/// A note can use the instrument number of a previous cell, so this function converts the full
+/// song.
+fn channels_without_pan(converter: &Converter, order: &[usize]) -> [bool; CHANNELS] {
+    let mut state = State::new(converter.module.speed);
+    let mut found = [false; CHANNELS];
+    for &index in order {
+        let rows = converter.pattern(index, &mut state, &mut Problems::default());
+        for row in &rows {
+            for (cell, found) in row.iter().zip(&mut found) {
+                let is_note = matches!(cell.cell.event, Some(Event::Play(_)));
+                *found |= is_note && !converter.sounds.has_pan(cell);
+            }
+        }
+    }
+    found
 }
 
 /// Writes the start value of a channel in the first free cell. `is_kept` tells if the effect must
@@ -1324,5 +1347,84 @@ mod tests {
                 let _ = convert(&module, Path::new(""));
             }
         }
+    }
+
+    #[test]
+    fn an_envelope_with_all_points_stays_in_the_limit() {
+        let points: Vec<(i8, u16)> = (0..25).map(|tick| (30, tick)).collect();
+        // The spans, the mark at the last point, and the number of problems.
+        let cases = [
+            ([24, 24, 0, 0], "24:30", 1),
+            ([0, 24, 0, 0], "24:30:loop", 0),
+            ([24, 24, 24, 24], "24:30:sustain", 1),
+        ];
+        for (spans, expected, count) in cases {
+            let mut raw = Raw::cells(&[(0, 0, Some(60), 1, None, "")]);
+            let mut bytes = instrument("i", 1);
+            let flags = if spans[2] > 0 { 7 } else { 3 };
+            let envelope = envelope(flags, spans, &points);
+            bytes[304..304 + envelope.len()].copy_from_slice(&envelope);
+            raw.instruments = vec![bytes];
+            let converted = raw.convert();
+            assert!(
+                converted.source.contains(&format!(",{expected} fade=0\n")),
+                "{}",
+                converted.source
+            );
+            assert!(crate::parse::parse(&converted.source).is_ok(), "{spans:?}");
+            assert_eq!(converted.problems.len(), count, "{:?}", converted.problems);
+        }
+    }
+
+    #[test]
+    fn names_have_one_line() {
+        let mut raw = Raw::cells(&[(0, 0, Some(60), 1, Some(97), "H44")]);
+        raw.instruments = vec![instrument("a\rb", 1)];
+        raw.instruments[0][60] = 1;
+        raw.samples = vec![sample("c\rd", 64)];
+        let mut module = raw.bytes();
+        module[4..15].copy_from_slice(b"Hello\rWorld");
+        let converted = convert(&module, Path::new("w")).unwrap();
+        assert!(
+            converted.source.starts_with("song \"Hello World\"\n"),
+            "{}",
+            converted.source
+        );
+        assert!(converted.problems[0].starts_with("instrument `a b`: "));
+        assert!(converted.problems.iter().all(|text| !text.contains('\n')));
+    }
+
+    #[test]
+    fn a_note_without_a_number_uses_the_pan_of_the_channel() {
+        let c5 = Some(60);
+        let mut raw = Raw::cells(&[(0, 0, None, 2, None, ""), (1, 0, c5, 0, None, "")]);
+        raw.pans[0] = 10;
+        assert_eq!(tracks(&raw.convert().source, "p0"), ["two 0=X28 1=C-5"]);
+
+        // Only the high notes have a sample without a pan.
+        let mut split = instrument("i", 1);
+        for note in 72..120 {
+            split[65 + 2 * note] = 2;
+        }
+        let high = (2, 0, Some(72), 0, None, "");
+        let mut raw = Raw {
+            instruments: vec![split],
+            ..Raw::cells(&[(0, 0, c5, 1, None, ""), high])
+        };
+        raw.pans[0] = 10;
+        raw.samples[0].0[47] = 0x80 | 5;
+        assert_eq!(
+            tracks(&raw.convert().source, "p0"),
+            ["i 0=C-5 2=C-6:64/X28"]
+        );
+
+        // The first pattern has no cell for the pan, because the pan must not change its note.
+        raw.patterns = vec![(32, vec![(0, 0, c5, 1, None, "")]), (32, vec![high])];
+        raw.order = vec![0, 1, 255];
+        let problems = raw.convert().problems;
+        assert!(
+            matches!(&problems[..], [problem] if problem.starts_with("channel 1: the first cells")),
+            "{problems:?}"
+        );
     }
 }

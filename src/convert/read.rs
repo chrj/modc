@@ -207,7 +207,7 @@ pub fn read(bytes: &[u8]) -> Result<Module, Error> {
     let pans = slice(bytes, 64, CHANNELS)?;
     let volumes = slice(bytes, 128, CHANNELS)?;
     Ok(Module {
-        title: text(slice(bytes, 4, 26)?),
+        title: name(slice(bytes, 4, 26)?),
         message,
         has_instruments: flags & 4 != 0,
         has_linear_slides: flags & 8 != 0,
@@ -251,7 +251,7 @@ fn read_instrument(bytes: &[u8], offset: usize) -> Result<Instrument, Error> {
     let header = slice(bytes, offset, 550)?;
     let is_set = |value: u8| (value & 0x80 != 0).then_some(value & 0x7F);
     Ok(Instrument {
-        name: text(&header[32..58]),
+        name: name(&header[32..58]),
         new_note: header[17],
         duplicate_check: header[18],
         duplicate_action: header[19],
@@ -342,7 +342,7 @@ fn read_sample(bytes: &[u8], offset: usize) -> Result<Sample, Error> {
     };
     let vibrato = &header[76..80];
     Ok(Sample {
-        name: text(&header[20..46]),
+        name: name(&header[20..46]),
         global_volume: header[17].min(64),
         volume: header[19].min(64),
         pan: (header[47] & 0x80 != 0).then_some((header[47] & 0x7F).min(64)),
@@ -456,6 +456,11 @@ fn read_pattern(bytes: &[u8], offset: usize) -> Result<Pattern, Error> {
         rows.push(row);
     }
     Ok(Pattern { rows })
+}
+
+/// Text with one line.
+fn name(bytes: &[u8]) -> String {
+    text(bytes).replace('\n', " ")
 }
 
 /// Text that ends at the first zero byte. A character that is not ASCII is `?`.

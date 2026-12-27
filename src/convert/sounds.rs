@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use super::cells::ChannelCell;
 use super::read::{self, Key, Module};
 use super::Problems;
-use crate::parse::DEFAULT_FADE;
+use crate::parse::{DEFAULT_FADE, MAX_POINTS};
 use crate::song::{
     DuplicateAction, DuplicateCheck, Duplicates, Envelope, Event, Instrument, Level, Loop, NewNote,
     Note, Point, Sample, Source, Span, Tone, Zone,
@@ -498,7 +498,10 @@ fn convert_envelope(
     let sustain = raw.sustain;
     if let Some((point, _)) = looping.filter(|(first, last)| first == last) {
         // A loop with one point holds the envelope, and the subsequent points never play.
-        if sustain.is_none_or(|(_, last)| last <= point) {
+        if usize::from(point) + 1 == MAX_POINTS {
+            reasons.push("an envelope has a loop with only its last point, and it has no space for the second point of the loop. The text has no loop, so the fade-out starts at the end of the envelope");
+            looping = None;
+        } else if sustain.is_none_or(|(_, last)| last <= point) {
             points.truncate(usize::from(point) + 1);
             looping = Some((point, point + 1));
         } else {

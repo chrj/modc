@@ -37,6 +37,7 @@ modc shows a warning for each of these differences. The warning shows the first 
 | A different mixing volume or stereo separation | The song has a different total volume or width. |
 | Automatic vibrato of a sample | The sample has no vibrato. |
 | A loop that ends at the release of a note | The loop does not end. |
+| An envelope with 25 points and a loop with only the last point | The envelope has no loop, and the fade-out starts at its end. |
 | A stereo sample | A mono file. |
 | The change of the pan with the pitch, MIDI settings, and envelopes that continue in the next note | The text does not contain them. |
 | A pattern with more than 200 rows | The first 200 rows. |
