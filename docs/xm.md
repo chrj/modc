@@ -12,7 +12,7 @@ XM does not have all the features of Impulse Tracker. If XM cannot contain a par
 
 | Part | Limit in XM |
 |---|---|
-| Channels | 32 |
+| Channels | 32. The track option `channel` is an error. |
 | Instruments, and samples that a track uses | 128 together |
 | Samples in one instrument | 16 |
 | Notes | `C-1` to `B-8`. A sample with a high sample rate has a lower limit. |

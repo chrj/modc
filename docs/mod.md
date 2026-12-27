@@ -27,7 +27,7 @@ order main*2
 
 | Part | Limit in MOD |
 |---|---|
-| Channels | 4 |
+| Channels | 4. The track option `channel` is an error. |
 | Samples | 31, with a maximum of 131068 frames each |
 | Notes | 3 octaves |
 | Patterns | 64 |
