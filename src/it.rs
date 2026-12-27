@@ -8,13 +8,13 @@ use crate::module::{
     Voice,
 };
 use crate::song::{
-    Cell, DuplicateAction, DuplicateCheck, Duplicates, Envelope, Event, Instrument, Level, NewNote,
-    Note, Pattern, Sample, Song, Source, Span, Tone, Zone,
+    self, Cell, DuplicateAction, DuplicateCheck, Duplicates, Envelope, Event, Instrument, Level,
+    NewNote, Note, Pattern, Sample, Song, Source, Span, Tone, Zone,
 };
 use crate::wav::Audio;
 
 const FORMAT: &str = "IT";
-const MAX_CHANNELS: usize = 64;
+const MAX_CHANNELS: usize = song::MAX_CHANNELS as usize;
 const MAX_SAMPLES: usize = 99;
 const MAX_INSTRUMENTS: usize = 99;
 const MAX_PATTERNS: usize = 200;
@@ -57,7 +57,7 @@ pub fn write(song: &Song, audio: &[Audio]) -> Result<Vec<u8>, Error> {
     check_limit(FORMAT, "channels", voices.len(), MAX_CHANNELS)?;
     check_limit(FORMAT, "samples", song.samples.len(), MAX_SAMPLES)?;
     check_limit(FORMAT, "patterns", song.patterns.len(), MAX_PATTERNS)?;
-    let sounds = number_sounds(song, &voices);
+    let sounds = number_sounds(song);
     let instruments = if song.instruments.is_empty() {
         Vec::new()
     } else {
@@ -415,6 +415,26 @@ mod tests {
     }
 
     #[test]
+    fn writes_two_sounds_to_one_channel() {
+        let song = parse(concat!(
+            "song \"T\"\nsample a \"a\"\nsample b \"b\"\n",
+            "pattern p rows=32 {\n",
+            "a channel=2: x . :9 .*29\n",
+            "b: .*3 x .*28\n",
+            "b channel=2: . x . ^^ .*28\n",
+            "}\norder p\n",
+        ))
+        .unwrap();
+        let bytes = write(&song, &[audio(8000, 1), audio(8000, 1)]).unwrap();
+        assert_eq!(&bytes[64..67], [32, 32, 160]);
+        let pattern = &bytes[u32_at(&bytes, 202)..];
+        assert_eq!(
+            &pattern[8..30],
+            [130, 3, 60, 1, 0, 130, 3, 60, 2, 0, 130, 4, 9, 0, 129, 3, 60, 2, 130, 1, 254, 0]
+        );
+    }
+
+    #[test]
     fn writes_the_check_for_duplicate_notes() {
         let cases = [
             ("new-note=continue", [1, 0, 0]),
@@ -510,8 +530,7 @@ mod tests {
         ))
         .unwrap();
         let voices = assign_channels(&song.patterns);
-        let packed =
-            pack_pattern(&song.patterns[1], &voices, &number_sounds(&song, &voices)).unwrap();
+        let packed = pack_pattern(&song.patterns[1], &voices, &number_sounds(&song)).unwrap();
         assert_eq!(
             &packed[8..21],
             [130, 3, 60, 2, 129, 3, 60, 1, 131, 3, 60, 1, 0]

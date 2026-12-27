@@ -9,7 +9,7 @@ use cells::{Cell, Sound, Track, Tuning, NEXT_PATTERN, SPEED_OR_TEMPO};
 
 use crate::flow;
 use crate::module::{
-    self, assign_channels, c5_speed, check_limit, loop_range, text, Problem, Refusal,
+    self, assign_channels, c5_speed, check_limit, loop_range, text, Problem, Refusal, Voice,
 };
 use crate::parse::{Places, Position};
 use crate::song::{self, Instrument, Level, Pattern, Sample, Song};
@@ -51,6 +51,10 @@ pub fn write(
     audio: &[Audio],
     is_strict: bool,
 ) -> Result<Vec<u8>, Refusal> {
+    let problems = module::numbered_tracks(FORMAT, song, places);
+    if !problems.is_empty() {
+        return Err(Refusal::Unsupported(problems));
+    }
     let voices = assign_channels(&song.patterns);
     check_limit(FORMAT, "channels", voices.len(), CHANNELS)?;
     check_limit(FORMAT, "samples", song.samples.len(), MAX_SAMPLES)?;
@@ -75,7 +79,10 @@ pub fn write(
     let steps = flow::steps(song);
     let mut patterns = vec![[[Cell::default(); CHANNELS]; ROWS]; song.patterns.len()];
     for (channel, &voice) in voices.iter().enumerate() {
-        let mut track = Track::new(song, voice.source, &sounds, is_strict);
+        let Voice::Automatic { source, .. } = voice else {
+            continue;
+        };
+        let mut track = Track::new(song, source, &sounds, is_strict);
         problems.extend(flow::translate(
             song,
             places,

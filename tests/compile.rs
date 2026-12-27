@@ -247,3 +247,24 @@ fn warns_of_different_sounds_and_can_refuse_them() {
     assert!(it.status.success());
     assert_eq!(it.stderr, b"");
 }
+
+#[test]
+fn only_an_it_module_can_have_channel_numbers() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("numbered");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("a.wav"), WAV).unwrap();
+    // XM has a limit of 32 channels, but the option is the cause of the error.
+    let song = SONG.replace("a: x", "a channel=64: x");
+    let compile = |format| modc::compile_as(&song, &directory, format, Differences::Allow);
+    assert!(compile(Format::It).is_ok());
+    for (format, name) in [(Format::Xm, "XM"), (Format::Mod, "MOD")] {
+        let errors = compile(format).unwrap_err();
+        let errors: Vec<String> = errors.iter().map(Error::to_string).collect();
+        assert_eq!(
+            errors,
+            [format!(
+                "4:1: modc cannot write the track option `channel` to {name}. Remove it, or write an IT module"
+            )]
+        );
+    }
+}

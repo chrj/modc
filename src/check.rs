@@ -70,6 +70,7 @@ fn unused_patterns(song: &Song, places: &Places) -> Vec<Warning> {
 /// A note that continues until something stops it.
 #[derive(Clone, Copy)]
 struct Held {
+    source: Source,
     note: Note,
     at: Position,
     volume: i32,
@@ -155,7 +156,8 @@ fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
                 });
                 let cell = &pattern.tracks[track].cells[row];
                 let at = places.cells[index][track][row];
-                play_cell(song, &mut channels[channel], cell, at, speed);
+                let source = pattern.tracks[track].source;
+                play_cell(song, &mut channels[channel], source, cell, at, speed);
                 if let Some(effect) = cell.effect {
                     change_volumes(effect, &mut channels[channel], &mut song_volume, speed);
                 }
@@ -183,7 +185,7 @@ fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
         .filter(|channel| channel.volume.value > 0)
         .filter_map(|channel| {
             let held = channel.held.filter(|held| held.volume > 0)?;
-            let silent = match channel.voice.source {
+            let silent = match held.source {
                 Source::Sample(_) => false,
                 Source::Instrument(index) => {
                     becomes_silent(&song.instruments[index], held.released)
@@ -202,7 +204,14 @@ fn endless_notes(song: &Song, places: &Places) -> Vec<Warning> {
 }
 
 /// Changes the note of a channel to the end of the row.
-fn play_cell(song: &Song, channel: &mut Channel, cell: &Cell, at: Position, speed: i32) {
+fn play_cell(
+    song: &Song,
+    channel: &mut Channel,
+    source: Source,
+    cell: &Cell,
+    at: Position,
+    speed: i32,
+) {
     // `SCy` and `SDy` apply after y ticks, if the row is long enough. The minimum is one tick.
     let is_in_row = |effect: Effect| i32::from(effect.parameter() & 0xF).max(1) < speed;
     if cell.effect.is_some_and(|e| e.is_delay() && !is_in_row(e)) {
@@ -211,9 +220,10 @@ fn play_cell(song: &Song, channel: &mut Channel, cell: &Cell, at: Position, spee
     match cell.event {
         // A glide to a note also sets the volume, because each note has a sample number.
         Some(Event::Play(note)) => {
-            channel.held = sample(song, channel.voice.source, note)
+            channel.held = sample(song, source, note)
                 .filter(|sample| sample.looping != Loop::Off)
                 .map(|sample| Held {
+                    source,
                     note,
                     at,
                     volume: i32::from(sample.volume.value()),
@@ -372,6 +382,24 @@ mod tests {
                 "7:1: the `order` line does not contain the pattern `p`. Add the pattern to the line, or remove it",
             ]
         );
+    }
+
+    #[test]
+    fn a_channel_stops_the_note_of_a_different_track() {
+        let cases: [(&str, &[&str]); 5] = [
+            ("s channel=1: x .*31\nhit channel=1: . x .*30", &[]),
+            ("s channel=1: x .*31\nhit channel=1: . ^^ .*30", &[]),
+            ("s channel=1: x .*31\nhit channel=1: . :0 .*30", &[]),
+            ("s channel=1: x .*31\nhit channel=2: . x .*30", &["6:14"]),
+            ("hit channel=1: x .*31\ns channel=1: . x .*30", &["7:16"]),
+        ];
+        for (tracks, expected) in cases {
+            assert_eq!(
+                endless("", &format!("{tracks}\ni: .*32")),
+                expected,
+                "{tracks}"
+            );
+        }
     }
 
     #[test]

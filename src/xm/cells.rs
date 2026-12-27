@@ -437,7 +437,6 @@ fn note_number(note: Note, sample: &Sample, tuning: Tuning) -> Result<u8, String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::module::pattern_voices;
     use crate::parse;
 
     /// Translates a track of 32 rows. The sounds are the sample `s`, the sample `p` with a pan and
@@ -456,10 +455,15 @@ mod tests {
             fine: 0,
         };
         let tunings = [tuning; 2];
-        let voice = pattern_voices(&song.patterns[0]).next().unwrap();
         let rules = Rules::new(&song, is_strict);
         let mut state = State::START;
-        let mut track = Track::new(&song, voice.source, &tunings, 7, &rules);
+        let mut track = Track::new(
+            &song,
+            song.patterns[0].tracks[0].source,
+            &tunings,
+            7,
+            &rules,
+        );
         song.patterns[0].tracks[0]
             .cells
             .iter()
