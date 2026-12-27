@@ -1,5 +1,7 @@
 //! The order in which the rows of a song play, with its jumps and loops.
 
+use std::ops::RangeInclusive;
+
 use crate::channel::State;
 use crate::module::{pattern_voices, Problem, Voice};
 use crate::parse::{Places, Position};
@@ -52,10 +54,8 @@ pub fn steps(song: &Song) -> Vec<Step> {
             let jumps = parameters(pattern, row, 'B');
             let breaks = parameters(pattern, row, 'C');
             let mut next = Vec::new();
-            if has_loop_end(pattern, row) {
-                let starts = loop_starts(pattern, row);
-                next.extend(starts.into_iter().map(|start| stay(entry, start)));
-            }
+            let starts = loop_starts(pattern, row);
+            next.extend(starts.into_iter().map(|start| stay(entry, start)));
             if !jumps.is_empty() || !breaks.is_empty() {
                 let entries = if jumps.is_empty() {
                     vec![entry + 1]
@@ -90,20 +90,21 @@ fn parameters(pattern: &Pattern, row: usize, letter: char) -> Vec<usize> {
         .collect()
 }
 
-/// Tells if a row has an `SB1` to `SBF`, which goes back to the start of the loop.
-fn has_loop_end(pattern: &Pattern, row: usize) -> bool {
-    parameters(pattern, row, 'S')
-        .iter()
-        .any(|parameter| (0xB1..=0xBF).contains(parameter))
-}
-
-/// The rows where a loop that ends in a row can start. Without `SB0`, this is the first row.
+/// The rows that can play after a row because of `SB1` to `SBF`. Each track has its own loop, which
+/// starts at the last `SB0` of the track. Without `SB0`, it starts at the first row.
 fn loop_starts(pattern: &Pattern, end: usize) -> Vec<usize> {
-    let mut starts: Vec<usize> = (1..=end)
-        .filter(|&row| parameters(pattern, row, 'S').contains(&0xB0))
-        .collect();
-    starts.push(0);
-    starts
+    let is_loop = |cell: &Cell, digits: RangeInclusive<u8>| {
+        cell.effect
+            .is_some_and(|effect| effect.letter() == 'S' && digits.contains(&effect.parameter()))
+    };
+    let tracks = pattern.tracks.iter().map(|track| &track.cells[..=end]);
+    tracks
+        .filter(|cells| is_loop(&cells[end], 0xB1..=0xBF))
+        .map(|cells| {
+            let start = cells.iter().rposition(|cell| is_loop(cell, 0xB0..=0xB0));
+            start.unwrap_or(0)
+        })
+        .collect()
 }
 
 /// Finds the state of a channel before each step. A step that never plays has no state.
@@ -223,7 +224,7 @@ pub fn mixed_rows(
             let mut effects = pattern.tracks.iter().filter_map(|t| t.cells[row].effect);
             effects.any(|effect| letters.contains(effect.letter()))
         };
-        let is_loop_end = has_loop_end(pattern, row);
+        let is_loop_end = !loop_starts(pattern, row).is_empty();
         for (track, places) in pattern.tracks.iter().zip(places) {
             let effect = track.cells[row].effect.map(|e| (e.letter(), e.parameter()));
             let reason = match effect {
@@ -280,7 +281,7 @@ mod tests {
     /// first entry of the order `a b a`. The pattern `b` has 40 rows.
     #[test]
     fn finds_the_next_rows() {
-        let cases: [(&str, usize, &[usize]); 11] = [
+        let cases: [(&str, usize, &[usize]); 15] = [
             ("s: .*32", 0, &[1]),
             ("s: .*32", 31, &[32]),
             ("s: . C00 .*30", 1, &[32]),
@@ -292,7 +293,12 @@ mod tests {
             // The order does not have the entry 3.
             ("s: . B03 .*30", 1, &[]),
             ("s: SB0 .*4 SB2 .*26", 5, &[0, 6]),
-            ("s: . SB0 .*3 SB2 .*26", 5, &[1, 0, 6]),
+            ("s: . SB0 .*3 SB2 .*26", 5, &[1, 6]),
+            ("s: SB0 . SB1 SB0 . SB2 .*26", 5, &[3, 6]),
+            ("s: .*5 SB2 .*26", 5, &[0, 6]),
+            // Each track has its own loop.
+            ("s: SB0 .*4 SB1 .*26\ns: . SB0 . SB1 .*28", 5, &[0, 6]),
+            ("s: SB0 .*4 SB1 .*26\ns: . SB0 . SB1 .*28", 3, &[1, 4]),
             ("s: . B00 .*30\ns: . B01 .*30", 1, &[0, 32]),
         ];
         for (tracks, row, expected) in cases {
