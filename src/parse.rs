@@ -13,17 +13,17 @@ use crate::song::{
 };
 
 const DEFAULT_ROWS: usize = 64;
-const DEFAULT_TEMPO: u8 = 125;
-const DEFAULT_SPEED: u8 = 6;
-const MAX_ORDER: usize = 255;
+pub const DEFAULT_TEMPO: u8 = 125;
+pub const DEFAULT_SPEED: u8 = 6;
+pub const MAX_ORDER: usize = 255;
 /// The fastest fade-out. A released note is silent after 4 ticks.
-const DEFAULT_FADE: u16 = 256;
+pub const DEFAULT_FADE: u16 = 256;
 const INSTRUMENT_USAGE: &str = "write `instrument name sample`, with the name of a sample";
 const COLON_USAGE: &str =
     "write a colon after the last option of the track: `lead chords=channels: C-5maj`";
 /// The words that start a declaration.
 const KEYWORDS: [&str; 6] = ["song", "sample", "instrument", "phrase", "pattern", "order"];
-const MAX_POINTS: usize = 25;
+pub const MAX_POINTS: usize = 25;
 const MAX_TICK: u16 = 9999;
 
 /// A syntax error. The line and the column start at 1.

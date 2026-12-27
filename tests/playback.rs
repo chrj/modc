@@ -456,3 +456,34 @@ fn a_track_stops_the_note_of_a_different_track_on_its_channel() {
         assert_eq!(sounds.count(), expected, "{options} {tracks}");
     }
 }
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn a_converted_module_plays_the_same() {
+    let directory = directory("converted");
+    std::fs::create_dir_all(directory.join("samples")).unwrap();
+    let cases = [
+        ("root=A-4 pan=9", "s: C-5 .*7 E-5:20/H84 H00*7 ^^ .*15"),
+        ("", "s: C-5/D02 .*7 C-6/G10 G00*7 .*8 D04*8\ns: .*8 E-4 .*23"),
+        (
+            "\ninstrument i s volume-envelope=0:64,20:20:sustain,60:0 fade=40 new-note=release",
+            "i channel=3: C-5 .*7 E-5 .*7 == .*15\ns channel=3: .*24 C-4 .*7",
+        ),
+        (
+            "\ninstrument i s:..B-4 s:C-5.. filter-envelope=0:64,30:10 cutoff=90 resonance=60 fade=0",
+            "i: C-4 .*7 C-5 .*7 X20 .*15",
+        ),
+    ];
+    for (options, tracks) in cases {
+        let song = song(options, tracks);
+        let module = modc::compile(&song, &directory).unwrap();
+        let converted = modc::convert(&module, Path::new("samples")).unwrap();
+        for (path, bytes) in &converted.samples {
+            std::fs::write(directory.join(path), bytes).unwrap();
+        }
+        let first = play(&directory, &song);
+        let second = play(&directory, &converted.source);
+        assert!(peak(&first) > 0.05, "{song}");
+        assert!(first == second, "{song}\n{}", converted.source);
+    }
+}

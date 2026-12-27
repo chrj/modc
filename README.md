@@ -1,6 +1,6 @@
 # modc
 
-modc compiles a text file and WAV samples to an Impulse Tracker (`.it`), FastTracker 2 (`.xm`) or ProTracker (`.mod`) module. It has no dependencies.
+modc compiles a text file and WAV samples to an Impulse Tracker (`.it`), FastTracker 2 (`.xm`) or ProTracker (`.mod`) module. It can also [convert an IT module](#convert-a-module) to a text file and WAV files. It has no dependencies.
 
 ## Install
 
@@ -31,6 +31,18 @@ Usage: `modc SONG.modc [-o MODULE] [--strict] [--deny-warnings] [--watch [--play
 The extension of `MODULE` selects the format: `.it`, `.xm` or `.mod`. Without `-o`, modc writes an IT module. For the limits of the other formats, refer to [XM modules](docs/xm.md) and [MOD modules](docs/mod.md).
 
 In XM and MOD, vibrato and some other effects do not sound fully the same as in IT. modc writes them and shows a warning. With `--strict`, modc shows an error for each of them and does not write the module.
+
+## Convert a module
+
+```sh
+modc song.it    # writes song.modc, and the WAV files in song-samples/
+```
+
+You can then read or change the module as text, and compile it again. Use `-o` to give a different name to the text file. modc does not replace files.
+
+If the language has no equivalent for a part of the module, modc shows a warning with the first position. With `--deny-warnings`, modc shows the warnings and does not write files.
+
+modc converts only IT modules. To convert a module in a different format, open it in OpenMPT and save it as an IT module. For the details, refer to [Converted modules](docs/convert.md).
 
 ## Errors
 
@@ -271,7 +283,7 @@ Here, each hit of the closed hi-hat stops the open hi-hat.
 
 ## Limits
 
-- modc writes only IT, XM and MOD modules.
+- modc writes only IT, XM and MOD modules, and it converts only IT modules to text.
 - XM and MOD do not have all the features of the language. If a song uses a feature that the format does not have, modc shows an error. Refer to [XM modules](docs/xm.md) and [MOD modules](docs/mod.md).
 
 ## Tests
