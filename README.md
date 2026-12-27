@@ -27,6 +27,7 @@ ffplay examples/winter.it
 | `examples/cha-cha.modc` | A cha-cha-chá: a piano in octaves, congas, a flute and a cowbell solo |
 | `examples/dub.modc` | Dub: short organ chords, a siren from a pitch envelope, and echoes |
 | `examples/house.modc` | Piano house: chords with four notes, an organ bass and strings |
+| `examples/kernel-panic.modc` | Synth pop: a fast cowbell tune, and popcorn from two cowbells |
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 

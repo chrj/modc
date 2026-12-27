@@ -1,0 +1,84 @@
+// Synth pop from the early seventies in D minor. The cowbells play the tune and the popcorn.
+song "Kernel Panic" tempo=132 speed=6
+
+sample cowbell "samples/cowbell.wav"      volume=60 root=C-6
+sample low     "samples/cowbell.wav"      volume=34 root=C-6 pan=20
+// The kernels. Each one is on a different side.
+sample left    "samples/cowbell-hand.wav" volume=44 root=C-6 pan=12
+sample right   "samples/cowbell-hand.wav" volume=44 root=C-6 pan=52
+sample kick    "samples/club-kick.wav"    volume=56
+sample clap    "samples/clap.wav"         volume=36
+sample hat     "samples/hat.wav"          volume=36 pan=40
+sample open    "samples/open-hat.wav"     volume=24 pan=40
+sample drawbar "samples/organ.wav"        volume=40 loop=all
+sample wide    "samples/strings.wav"      volume=16 loop=16856..33712
+sample ding    "samples/bell.wav"         volume=48
+
+instrument bass drawbar volume-envelope=0:64,8:40,20:0 cutoff=74 resonance=40
+instrument strings wide volume-envelope=0:0,20:64:sustain,60:0 cutoff=90 fade=20 new-note=release
+
+phrase tune {
+  D-6 . D-6 F-6 | . A-6 . F-6 | G-6 . E-6 . | C-6 E-6 . .
+  D-6 . D-6 F-6 | . A-6 . C-7 | A#6 . G-6 . | A-6 . . .
+  F-6 . F-6 A-6 | . C-7 . A-6 | A#6 . G-6 . | D-6 G-6 . .
+  E-6 . E-6 G-6 | . A-6 . G-6 | F-6 E-6 . C#6 | D-6 . . .
+}
+
+phrase line {
+  D-3 . D-4 . | D-3 . D-4 . | C-3 . C-4 . | C-3 . C-4 .
+  D-3 . D-4 . | D-3 . D-4 . | G-2 . G-3 . | A-2 . A-3 .
+  F-2 . F-3 . | F-2 . F-3 . | G-2 . G-3 . | G-2 . G-3 .
+  A-2 . A-3 . | A-2 . A-3 . | A-2 . A-3 . | D-3 . D-4 .
+}
+
+// The first kernels are slow, and then the pan is full of them.
+pattern heat {
+  left:  G-6 .*15 | . . . . . . D-6 . . . . . . . . . | . A-6 . . . . . . F-6 . . . . . C-6 . | G-6 . . E-6 . . A-6 . . D-6 . F-6 . A-6 . C-6
+  right: .*16 | . . . . . . . . . . . A-6 . . . . | . . . . . E-6 . . . . . D-6 . . . G-6 | . C-6 . . F-6 . . A-6 D-6 . G-6 . E-6 . C-7 .
+  hat:   .*32 [x...]*8
+}
+
+pattern theme {
+  cowbell: tune
+  left:  [..x. ....]*8
+  right: [.... ..x.]*8
+  kick:  [x...]*16
+  hat:   [x.xx]*16
+  bass:  line
+}
+
+pattern full {
+  cowbell: tune
+  low:   tune-12
+  left:  [..x. ...x]*8
+  right: [.... ..x.]*8
+  kick:  [x...]*16
+  clap:  [.... x...]*7 .... x.xx
+  hat:   [x.xx]*16
+  open:  [..x.]*16
+  bass:  line
+  // This cell releases the chord of the previous pattern.
+  strings chords=channels: == .*63
+}
+
+pattern break {
+  strings chords=channels: A#4maj7 .*15 | C-5maj .*15 | D-4min .*15 | A-4maj .*15
+  cowbell echo=3,18: F-6 . . D-6 . . A-6 . | . . F-6 . C-6 . . . | E-6 . . G-6 . . C-7 . | . . G-6 . E-6 . . .
+                     D-6 . . F-6 . . A-6 . | . . D-7 . A-6 . . . | C#7 . . A-6 . . E-6 . | C#6 . . . . . . .
+  left:  [x..x ..x. .... x...]*3 | x.x. x.x. x.xx x.xx
+  right: [.... .... ..x. ..x.]*3 | .x.x .x.x .x.. .x..
+  kick:  [x... ....]*6 x.x. x.x. xxxx xxxx
+}
+
+// The last kernels, and then the popcorn is ready.
+pattern ready {
+  cowbell: D-6 . D-6 F-6 | . A-6 . F-6 | D-6 . . . D-5 . . . | .*48
+  low:     D-5 . D-5 F-5 | . A-5 . F-5 | D-5 . . . D-4 . . . | .*48
+  kick:    x... x... x... x... .*48
+  bass:    D-3 . D-4 . | D-3 . D-4 . | D-4 . . . D-3 . . . | .*48
+  left:    .*16 | G-6 . . E-6 . . . . A-6 . . . . . D-6 . | . . . . F-6 . . . . . . . . . . . | .*16
+  right:   .*16 | . . C-6 . . . F-6 . . . . G-6 . . . . | . . . . . . . . . . . A-6 . . . . | .*16
+  ding:    .*48 G-6 .*15
+}
+
+order heat theme full break full ready
