@@ -1,0 +1,85 @@
+// Piano house in F minor.
+song "Four on the Pasture" tempo=124 speed=6
+
+sample cowbell "samples/cowbell.wav"   volume=56 root=C-6 pan=42
+sample kick    "samples/club-kick.wav" volume=62
+sample clap    "samples/clap.wav"      volume=42
+sample open    "samples/open-hat.wav"  volume=34 pan=36
+sample shaker  "samples/shaker.wav"    volume=26 pan=20
+sample keys    "samples/piano.wav"     volume=26 pan=26
+sample drawbar "samples/organ.wav"     volume=46 loop=all
+sample wide    "samples/strings.wav"   volume=20 loop=16856..33712
+
+// An organ bass, and strings that open slowly.
+instrument bass drawbar volume-envelope=0:64,10:44,24:0 cutoff=78 resonance=40
+instrument strings wide volume-envelope=0:0,24:64:sustain,80:0 filter-envelope=0:24,380:64 cutoff=100 resonance=30 fade=20 new-note=release
+
+// Fm7, Cm7, C#maj7, D#
+phrase stabs {
+  F-4min7 . . F-4min7 . . F-4min7 . | . . F-4min7 . . . F-4min7 .
+  C-4min7 . . C-4min7 . . C-4min7 . | . . C-4min7 . . . C-4min7 .
+  C#4maj7 . . C#4maj7 . . C#4maj7 . | . . C#4maj7 . . . C#4maj7 .
+  D#4maj  . . D#4maj  . . D#4maj  . | . . D#4maj  . . . D#4maj  .
+}
+
+phrase low {
+  . . F-3 . . . F-3 F-4 | . . F-3 . . . D#3 .
+  . . C-3 . . . C-3 C-4 | . . C-3 . . . A#2 .
+  . . C#3 . . . C#3 C#4 | . . C#3 . . . C#3 .
+  . . D#3 . . . D#3 D#4 | . . D#3 . . . E-3 .
+}
+
+pattern intro {
+  kick:    [x...]*16
+  shaker:  [oxox]*16
+  cowbell: .*32 [x..x ..x. ..x. x...]*2
+}
+
+pattern build {
+  kick:    [x...]*12 .*16
+  clap:    [.... x...]*4 | [.... x...]*2 | x... x... x.x. xxxx
+  shaker:  [oxox]*16
+  cowbell: [x..x ..x. ..x. x...]*4
+  strings chords=channels: F-4min7 .*15 | C-4min7 .*15 | C#4maj7 .*15 | D#4maj .*15
+}
+
+pattern groove {
+  kick:    [x...]*16
+  clap:    [.... x...]*8
+  open:    [..x.]*16
+  shaker:  [oxox]*16
+  cowbell: [x..x ..x. ..x. x...]*3 | x..x ..x. x.x. xx.x
+  bass:    low
+  keys chords=channels: stabs
+  // This cell releases the chord of the previous pattern.
+  strings chords=channels: == .*63
+}
+
+pattern full {
+  kick:    [x...]*16
+  clap:    [.... x...]*7 .... x..x
+  open:    [..x.]*16
+  shaker:  [oxox]*16
+  cowbell: F-6 . . F-6 . . D#6 . | . . C-6 . D#6 . . . | G-6 . . G-6 . . F-6 . | . . D#6 . C-6 . . .
+           F-6 . . F-6 . . G#6 . | . . F-6 . D#6 . . . | G-6 . . G-6 . . A#6 . | . . G-6 . D#6 . C-6 .
+  bass:    low
+  keys chords=channels: stabs
+  strings chords=channels: F-4min7 .*15 | C-4min7 .*15 | C#4maj7 .*15 | D#4maj .*15
+}
+
+// The kick stops, and the strings get the melody of the cowbell.
+pattern break {
+  cowbell echo=6,18: F-6 .*5 D#6 . | . . C-6 . D#6 . . . | G-6 .*5 F-6 . | . . D#6 . C-6 . . .
+                     F-6 .*5 G#6 . | . . F-6 . D#6 . . . | G-6 .*5 A#6 . | . . G-6 . . . . .
+  strings chords=channels: F-4min7 .*15 | C-4min7 .*15 | C#4maj7 .*15 | D#4maj .*15
+  clap:    .*48 x... x... x.x. xxxx
+}
+
+pattern end rows=32 {
+  kick:    x .*31
+  cowbell echo=3,12: x..x ..x. ..x. x... .*16
+  keys chords=channels: F-4min7 .*31
+  strings chords=channels: F-4min7 .*11 == .*19
+}
+
+order intro build groove full*2 break groove full*2 end

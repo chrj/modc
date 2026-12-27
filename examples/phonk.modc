@@ -1,0 +1,80 @@
+// Drift phonk in E minor. The cowbell plays the melody.
+song "Midnight Pasture" tempo=145 speed=6
+
+sample cowbell "samples/cowbell.wav"   volume=64 root=C-6
+sample shadow  "samples/cowbell.wav"   volume=28 root=C-6 pan=52
+sample kick    "samples/club-kick.wav" volume=60
+sample clap    "samples/clap.wav"      volume=44
+sample hat     "samples/hat.wav"       volume=36 pan=42
+sample open    "samples/open-hat.wav"  volume=24 pan=42
+// `boom` is a long bass drum with distortion. Its slides use `glide`.
+sample boom    "samples/boom.wav"      volume=34 root=C-3
+sample strings "samples/strings.wav"   volume=20 loop=16856..33712
+
+instrument choir strings volume-envelope=0:0,30:64:sustain,90:0 filter-envelope=0:20,60:50:sustain,120:20 cutoff=84 fade=20 new-note=release
+
+phrase riff {
+  E-6 . E-6 . | G-6 . E-6 . | . D-6 . E-6 | . . B-5 .
+  E-6 . E-6 . | G-6 . A-6 . | . G-6 . E-6 | . . D-6 .
+}
+
+phrase answer {
+  C-6 . C-6 . | E-6 . C-6 . | . B-5 . C-6 | . . G-5 .
+  B-5 . B-5 . | D#6 . F#6 . | . E-6 . D#6 | . . B-5 .
+}
+
+phrase low {
+  E-2 . . . . . E-2 . | . . E-3/glide(32) . . . . .
+  E-2 . . . . . E-2 . | . . . . G-2 . A-2 .
+}
+
+phrase turn {
+  C-2 . . . . . C-2 . | . . C-3/glide(32) . . . . .
+  B-1 . . . . . B-1 . | . . . . D#2 . F#2 .
+}
+
+pattern intro {
+  cowbell echo=3,16: riff answer
+  choir chords=channels: E-4min .*31 | C-4maj .*15 | B-3maj .*15
+  hat: .*48 [x.x. x.xx]*2
+}
+
+pattern drop {
+  cowbell echo=3,16: riff answer
+  kick:  [x... ..x. ..x. ....]*3 | x... ..x. ..x. x.x.
+  clap:  [.... x...]*8
+  hat:   [x.xx x.x. x.x. x.xx]*4
+  open:  [.... .... .... ..x.]*4
+  boom:  low turn
+  // This cell releases the chord of the previous pattern.
+  choir chords=channels: == .*63
+}
+
+// The same melody an octave higher on the quiet cowbell.
+pattern double {
+  cowbell echo=3,16: riff answer
+  shadow: riff+12 answer+12
+  kick:  [x..x ..x. ..x. ....]*3 | x..x ..x. x.x. xxxx
+  clap:  [.... x...]*7 .... x.xx
+  hat:   [x.xx x.x. xxx. x.xx]*4
+  open:  [..x. .... ..x. ....]*4
+  boom:  low turn
+  choir chords=channels: E-4min .*31 | C-4maj .*15 | B-3maj .*15
+}
+
+pattern half {
+  cowbell: [E-6 .*5 D-6 . | . . B-5 . . . . .]*2 | C-6 .*5 B-5 . | . . G-5 . . . . . | B-5 .*5 D#6 . | . . F#6 . . . . .
+  kick:  [x... .... .... ..x.]*4
+  clap:  [.... .... x... ....]*4
+  hat:   [x.x. x.x.]*7 x:12/QA3 Q00 Q00 Q00 x:28/QA2 Q00 Q00 Q00
+  choir chords=channels: E-4min .*31 | C-4maj .*15 | B-3maj .*15
+}
+
+pattern end rows=32 {
+  cowbell echo=3,16: E-6 . E-6 . | G-6 . E-6 . | . D-6 . E-6 | . . B-5 . | E-5 .*15
+  kick:  x .*31
+  boom:  E-2 .*31
+  choir chords=channels: E-4min .*7 == .*23
+}
+
+order intro drop double half drop double end

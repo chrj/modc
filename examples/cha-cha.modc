@@ -1,0 +1,103 @@
+// A cha-cha-chá in A minor. The cowbell plays the beat for the dancers.
+song "Vaca Caliente" tempo=124 speed=6
+
+sample bell   "samples/cowbell-hand.wav" volume=62 root=C-6 pan=40
+sample clave  "samples/clave.wav"        volume=26 pan=20
+sample conga  "samples/conga.wav"        volume=54 pan=26
+sample slap   "samples/conga-slap.wav"   volume=44 pan=26
+sample shaker "samples/shaker.wav"       volume=34 pan=46
+sample piano  "samples/piano.wav"        volume=42 pan=24
+sample octave "samples/piano.wav"        volume=30 pan=24
+sample upright "samples/upright.wav"     volume=60 root=C-3
+sample tube   "samples/flute.wav"        volume=26 loop=all pan=38
+
+instrument flute tube volume-envelope=0:20,5:64,20:52:sustain,32:0 fade=0
+
+// The piano and the bass play the next chord before the bar line: Am7, then D7.
+phrase montuno {
+  E-5 . . . A-5 . C-6 . | . . A-5 . . . F#5 .
+  . . A-5 . . . C-6 . | . . A-5 . . . E-5 .
+}
+
+phrase walk {
+  . . . . . . E-3 . | . . . . D-3 . . .
+  . . . . . . A-2 . | . . . . A-2 . . .
+}
+
+// The bridge: Dm, G7, C, E7.
+phrase bridge {
+  D-5 . . . A-5 . D-6 . | . . A-5 . . . F-5 .
+  . . G-5 . . . B-5 . | . . D-6 . . . B-5 .
+  E-5 . . . G-5 . C-6 . | . . G-5 . . . E-5 .
+  . . G#5 . . . B-5 . | . . D-6 . . . B-5 .
+}
+
+pattern intro {
+  bell:   [x... x... x... x...]*4
+  clave:  .*32 [.... x... x... .... | x... ..x. .... x...]
+  shaker: .*32 [x.o. x.o.]*4
+  piano:  .*32 montuno
+  octave: .*32 montuno-12
+}
+
+pattern verse {
+  bell:   [x... o.o. x... o.o.]*4
+  clave:  [.... x... x... .... | x... ..x. .... x...]*2
+  shaker: [x.o. x.o.]*8
+  conga:  [.... .... .... x.x.]*4
+  slap:   [o... x... o... ....]*4
+  upright: walk*2
+  piano:  montuno*2
+  octave: montuno-12 montuno-12
+}
+
+pattern tune {
+  bell:   [x... o.o. x... o.o.]*4
+  clave:  [.... x... x... .... | x... ..x. .... x...]*2
+  shaker: [x.o. x.o.]*8
+  conga:  [.... .... .... x.x.]*4
+  slap:   [o... x... o... ....]*4
+  upright: walk*2
+  piano:  montuno*2
+  octave: montuno-12 montuno-12
+  flute:  E-6 . . . C-6 . E-6 . | . . A-6 . . . G-6 . | F#6 . . . H64 H00 E-6 . | . . D-6 . == . . .
+          C-6 . . . A-5 . C-6 . | . . E-6 . . . D-6 . | A-5 . . . H64 H00 H00 H00 | H00 H00 == . . . . .
+}
+
+pattern bridge {
+  bell:   [x.x. o.x. x.o. x.o.]*4
+  clave:  [.... x... x... .... | x... ..x. .... x...]*2
+  shaker: [x.o. x.o.]*8
+  conga:  [.... ..x. .... x.x.]*3 | .... x.x. x.x. xxxx
+  slap:   [o... x... o... ....]*3 | o... .... .... ....
+  upright: D-3 . . . . . A-2 . | . . . . G-2 . . . | . . . . . . D-3 . | . . . . C-3 . . .
+           . . . . . . G-2 . | . . . . E-2 . . . | . . . . . . B-2 . | . . . . A-2 . . .
+  piano:  bridge
+  octave: bridge-12
+  flute:  F-6 . . . D-6 . A-5 . | . . . . D-6 . . . | B-5 . . . D-6 . F-6 . | . . H64 H00 == . . .
+          E-6 . . . C-6 . G-5 . | . . . . C-6 . . . | B-5 . . . D-6 . G#6 . | . . H64 H00 H00 H00 == .
+}
+
+// Only percussion and the bass, with a cowbell solo.
+pattern solo {
+  bell:   C-6 . C-6 C-6 . C-6 C-6 . | C-6 . C-6 . C-6 C-6 . . | C-6 . . C-6 . . C-6 . | . C-6 . C-6 C-6 C-6 C-6 .
+          C-6 . C-6 C-6 . C-6 C-6 . | C-6:30/Q03 Q00 C-6 . C-6 . . . | C-6 . . C-6 . . C-6 . | C-6 C-6 C-6 C-6 C-6 . . .
+  clave:  [.... x... x... .... | x... ..x. .... x...]*2
+  shaker: [x.o. x.o.]*8
+  conga:  [.... ..x. .... x.x.]*4
+  slap:   [o... x... o..x ....]*4
+  upright: walk*2
+}
+
+// The classic end: cha, cha, cha.
+pattern end rows=32 {
+  bell:   x... x... x.x. x... .*16
+  conga:  x... x... x.x. x... .*16
+  slap:   .... .... x.x. x... .*16
+  upright: A-2 . . . E-3 . . . | A-2 . A-2 . A-2 . . . | .*16
+  piano:  A-4 . . . E-5 . . . | A-5 . A-5 . A-5 . . . | .*16
+  octave: C-5 . . . C-5 . . . | C-5 . C-5 . C-5 . . . | .*16
+  flute:  .*8 | E-6 . G-6 . A-6 . == . | .*16
+}
+
+order intro verse tune*2 bridge tune solo bridge tune end
