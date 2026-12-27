@@ -8,6 +8,9 @@ sample open    "samples/open-hat.wav"  volume=34 pan=36
 sample shaker  "samples/shaker.wav"    volume=26 pan=20
 sample keys    "samples/piano.wav"     volume=26 pan=26
 sample drawbar "samples/organ.wav"     volume=46 loop=all
+sample crash   "samples/crash.wav"     volume=32 pan=24
+sample swell   "samples/swell.wav"     volume=40
+sample riser   "samples/bb-riser.wav"  volume=36
 sample wide    "samples/strings.wav"   volume=20 loop=16856..33712
 
 // An organ bass, and strings that open slowly.
@@ -29,25 +32,48 @@ phrase low {
   . . D#3 . . . D#3 D#4 | . . D#3 . . . E-3 .
 }
 
+// The loud hits are between the beats. The quiet hits are one tick late.
+phrase shake {
+  x:16 x:9/delay(1) x:26 x:12/delay(1)
+}
+
+// The volume of the strings decreases at each kick and then increases again.
+phrase duck {
+  channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64)
+}
+
+phrase hook {
+  F-6 . . F-6:48 . . D#6 . | . . C-6 . D#6:46 . . . | G-6 . . G-6:48 . . F-6 . | . . D#6 . C-6:46 . . .
+  F-6 . . F-6:48 . . G#6 . | . . F-6 . D#6:46 . . . | G-6 . . G-6:48 . . A#6 . | . . G-6 . D#6:50 . C-6 .
+}
+
 pattern intro {
   kick:    [x...]*16
-  shaker:  [oxox]*16
-  cowbell: .*32 [x..x ..x. ..x. x...]*2
+  shaker:  shake*16
+  cowbell: .*32 [x:30 . . x:24 . . x:30 . | . . x:24 . x:34 . . .] [x:40 . . x:32 . . x:42 . | . . x:34 . x:48 . . .]
+  open:    .*32 [..o.]*8
+  swell:   .*52 x .*11
 }
 
 pattern build {
+  crash:   x .*63
   kick:    [x...]*12 .*16
-  clap:    [.... x...]*4 | [.... x...]*2 | x... x... x.x. xxxx
-  shaker:  [oxox]*16
-  cowbell: [x..x ..x. ..x. x...]*4
-  strings chords=channels: F-4min7 .*15 | C-4min7 .*15 | C#4maj7 .*15 | D#4maj .*15
+  clap:    [.... x...]*6 | x:20 . . . x:26 . . . | x:30 . x:34 . x:36 x:38 x:40 x:42
+  shaker:  shake*16
+  cowbell: [x..x ..x. ..x. x...]*3 .*16
+  strings chords=channels: F-4min7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
+                           C-4min7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
+                           C#4maj7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
+                           D#4maj .*15
+  riser:   .*32 x .*31
 }
 
 pattern groove {
-  kick:    [x...]*16
+  crash:   x .*63
+  kick:    [x...]*15 x..x
   clap:    [.... x...]*8
   open:    [..x.]*16
-  shaker:  [oxox]*16
+  shaker:  shake*16
   cowbell: [x..x ..x. ..x. x...]*3 | x..x ..x. x.x. xx.x
   bass:    low
   keys chords=channels: stabs
@@ -55,31 +81,40 @@ pattern groove {
   strings chords=channels: == .*63
 }
 
-pattern full {
+// The cowbell plays the tune, and the strings move with the kick.
+pattern chorus {
+  crash:   x .*63
   kick:    [x...]*16
-  clap:    [.... x...]*7 .... x..x
+  clap:    [.... x...]*7 .... x:42 . x:22 x:32
   open:    [..x.]*16
-  shaker:  [oxox]*16
-  cowbell: F-6 . . F-6 . . D#6 . | . . C-6 . D#6 . . . | G-6 . . G-6 . . F-6 . | . . D#6 . C-6 . . .
-           F-6 . . F-6 . . G#6 . | . . F-6 . D#6 . . . | G-6 . . G-6 . . A#6 . | . . G-6 . D#6 . C-6 .
+  shaker:  shake*16
+  cowbell: hook
   bass:    low
   keys chords=channels: stabs
-  strings chords=channels: F-4min7 .*15 | C-4min7 .*15 | C#4maj7 .*15 | D#4maj .*15
+  strings chords=channels: F-4min7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
+                           C-4min7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
+                           C#4maj7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
+                           D#4maj/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
 }
 
-// The kick stops, and the strings get the melody of the cowbell.
+// Four bars without the kick. The strings get the full volume again.
 pattern break {
+  crash:   x .*63
   cowbell echo=6,18: F-6 .*5 D#6 . | . . C-6 . D#6 . . . | G-6 .*5 F-6 . | . . D#6 . C-6 . . .
                      F-6 .*5 G#6 . | . . F-6 . D#6 . . . | G-6 .*5 A#6 . | . . G-6 . . . . .
-  strings chords=channels: F-4min7 .*15 | C-4min7 .*15 | C#4maj7 .*15 | D#4maj .*15
-  clap:    .*48 x... x... x.x. xxxx
+  shaker:  .*32 shake*8
+  strings chords=channels: F-4min7/channel-volume(64) .*15 | C-4min7 .*15 | C#4maj7 .*15 | D#4maj .*15
+  keys chords=channels:    F-4min7 .*15 | C-4min7 .*15 | C#4maj7 .*15 | .*16
+  clap:    .*48 x:18 . . . x:24 . . . | x:28 . x:32 . x:36 x:38 x:40 x:42
+  riser:   .*32 x .*31
 }
 
 pattern end rows=32 {
+  crash:   x .*31
   kick:    x .*31
-  cowbell echo=3,12: x..x ..x. ..x. x... .*16
+  cowbell echo=3,18: x . . x:44 . . x:40 . | . . x:34 . x:28 . . . | .*16
   keys chords=channels: F-4min7 .*31
-  strings chords=channels: F-4min7 .*11 == .*19
+  strings chords=channels: F-4min7/channel-volume(64) .*11 == .*19
 }
 
-order intro build groove full*2 break groove full*2 end
+order intro build groove chorus break groove chorus*2 end

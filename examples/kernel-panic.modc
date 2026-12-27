@@ -11,16 +11,24 @@ sample clap    "samples/clap.wav"         volume=36
 sample hat     "samples/hat.wav"          volume=36 pan=40
 sample open    "samples/open-hat.wav"     volume=24 pan=40
 sample drawbar "samples/organ.wav"        volume=40 loop=all
-sample wide    "samples/strings.wav"      volume=16 loop=16856..33712
+sample crash   "samples/crash.wav"        volume=30 pan=24
+sample swell   "samples/swell.wav"        volume=36
+sample reed    "samples/reed.wav"         volume=24 loop=all
+sample wide    "samples/strings.wav"      volume=22 loop=16856..33712
 sample ding    "samples/bell.wav"         volume=48
 
 instrument bass drawbar volume-envelope=0:64,8:40,20:0 cutoff=74 resonance=40
-instrument strings wide volume-envelope=0:0,20:64:sustain,60:0 cutoff=90 fade=20 new-note=release
+instrument strings wide volume=46 volume-envelope=0:0,20:64:sustain,60:0 cutoff=90 fade=20 new-note=release
+
+// A smooth tune above the staccato of the cowbell.
+instrument lead reed volume-envelope=0:20,8:64:sustain,40:0 cutoff=92 fade=30 new-note=release
+// This instrument has no cutoff, so the `cutoff` effects of the bridge open the filter.
+instrument arp wide volume=52 volume-envelope=0:64,10:30,24:0 resonance=50
 
 phrase tune {
-  D-6 . D-6 F-6 | . A-6 . F-6 | G-6 . E-6 . | C-6 E-6 . .
+  D-6 . D-6:46 F-6 | . A-6 . F-6:50 | G-6 . E-6:52 . | C-6 E-6:50 . .
   D-6 . D-6 F-6 | . A-6 . C-7 | A#6 . G-6 . | A-6 . . .
-  F-6 . F-6 A-6 | . C-7 . A-6 | A#6 . G-6 . | D-6 G-6 . .
+  F-6 . F-6:46 A-6 | . C-7 . A-6:50 | A#6 . G-6 . | D-6 G-6 . .
   E-6 . E-6 G-6 | . A-6 . G-6 | F-6 E-6 . C#6 | D-6 . . .
 }
 
@@ -36,42 +44,72 @@ pattern heat {
   left:  G-6 .*15 | . . . . . . D-6 . . . . . . . . . | . A-6 . . . . . . F-6 . . . . . C-6 . | G-6 . . E-6 . . A-6 . . D-6 . F-6 . A-6 . C-6
   right: .*16 | . . . . . . . . . . . A-6 . . . . | . . . . . E-6 . . . . . D-6 . . . G-6 | . C-6 . . F-6 . . A-6 D-6 . G-6 . E-6 . C-7 .
   hat:   .*32 [x...]*8
+  swell: .*51 x .*12
 }
 
 pattern theme {
+  crash: x .*63
   cowbell: tune
   left:  [..x. ....]*8
   right: [.... ..x.]*8
   kick:  [x...]*16
-  hat:   [x.xx]*16
+  hat:   [x . x:24/delay(1) x:14]*16
   bass:  line
 }
 
 pattern full {
+  crash: x .*63
   cowbell: tune
   low:   tune-12
   left:  [..x. ...x]*8
   right: [.... ..x.]*8
   kick:  [x...]*16
-  clap:  [.... x...]*7 .... x.xx
-  hat:   [x.xx]*16
+  clap:  [.... x...]*7 .... x:36 . x:20 x:28
+  hat:   [x . x:24/delay(1) x:14]*16
   open:  [..x.]*16
   bass:  line
   // This cell releases the chord of the previous pattern.
   strings chords=channels: == .*63
 }
 
-pattern break {
+pattern chorus {
+  crash: x .*63
+  cowbell: tune
+  left:  [..x. ...x]*8
+  right: [.... ..x.]*8
+  kick:  [x...]*16
+  clap:  [.... x...]*7 .... x:36 . x:20 x:28
+  hat:   [x . x:24/delay(1) x:14]*16
+  open:  [..x.]*16
+  bass:  line
+  strings chords=channels: == .*63
+  lead:  A-5 .*5 H64 H00 | G-5/glide(16) G00 . . H64 H00 H00 H00
+         A-5/glide(16) G00 .*6 | D-6/glide(16) G00 G00 . C#6/glide(16) G00 . .
+         C-6/glide(16) G00 .*4 H64 H00 | D-6/glide(16) G00 . . A#5/glide(16) G00 G00 .
+         A-5/glide(16) G00 . . C#6/glide(16) G00 . . | D-6/glide(16) G00 . H64 H00 H00 == .
+}
+
+// Half time, with long chords. The filter opens, and then the fast part starts again.
+pattern bridge {
+  crash: x .*63
   strings chords=channels: A#4maj7 .*15 | C-5maj .*15 | D-4min .*15 | A-4maj .*15
-  cowbell echo=3,18: F-6 . . D-6 . . A-6 . | . . F-6 . C-6 . . . | E-6 . . G-6 . . C-7 . | . . G-6 . E-6 . . .
-                     D-6 . . F-6 . . A-6 . | . . D-7 . A-6 . . . | C#7 . . A-6 . . E-6 . | C#6 . . . . . . .
-  left:  [x..x ..x. .... x...]*3 | x.x. x.x. x.xx x.xx
-  right: [.... .... ..x. ..x.]*3 | .x.x .x.x .x.. .x..
-  kick:  [x... ....]*6 x.x. x.x. xxxx xxxx
+  arp:   A#4/cutoff(30) . D-5/cutoff(32) . F-5/cutoff(34) . A-5/cutoff(36) . | F-5/cutoff(38) . D-5/cutoff(40) . F-5/cutoff(42) . A-5/cutoff(44) .
+         C-5/cutoff(46) . E-5/cutoff(48) . G-5/cutoff(50) . C-6/cutoff(52) . | G-5/cutoff(55) . E-5/cutoff(58) . G-5/cutoff(61) . C-6/cutoff(64) .
+         D-5/cutoff(67) . F-5/cutoff(70) . A-5/cutoff(73) . D-6/cutoff(76) . | A-5/cutoff(79) . F-5/cutoff(82) . A-5/cutoff(85) . D-6/cutoff(88) .
+         C#5/cutoff(92) . E-5/cutoff(96) . A-5/cutoff(100) . C#6/cutoff(104) . | A-5/cutoff(109) . C#6/cutoff(114) . E-6/cutoff(120) . A-6/cutoff(127) .
+  cowbell echo=3,18: F-6 .*7 | A-6 . . . F-6 . . . | E-6 .*7 | C-7 . . . G-6 . . .
+                     D-6 .*7 | A-6 . . . D-7 . . . | C#7 .*7 | .*8
+  bass:  A#2 .*7 | A#2 . . . F-2 . . . | C-3 .*7 | C-3 . . . G-2 . . .
+         D-3 .*7 | D-3 . . . A-2 . . . | A-2 .*7 | A-2 . A-2 . A-2 A-2 A-2 A-2
+  kick:  [x... .... .... ..x.]*3 | x... .... x... x...
+  clap:  [.... .... x... ....]*3 | .... .... x:20 x:22 x:24 x:26 x:28 x:31 x:34 x:36
+  hat:   [x:26 . . . x:14/delay(1) . . .]*8
+  swell: .*51 x .*12
 }
 
 // The last kernels, and then the popcorn is ready.
 pattern ready {
+  crash:   .*8 x .*55
   cowbell: D-6 . D-6 F-6 | . A-6 . F-6 | D-6 . . . D-5 . . . | .*48
   low:     D-5 . D-5 F-5 | . A-5 . F-5 | D-5 . . . D-4 . . . | .*48
   kick:    x... x... x... x... .*48
@@ -81,4 +119,4 @@ pattern ready {
   ding:    .*48 G-6 .*15
 }
 
-order heat theme full break full ready
+order heat theme full bridge chorus*2 ready

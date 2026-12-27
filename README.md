@@ -23,11 +23,11 @@ ffplay examples/winter.it
 | `examples/winter.modc` | Arpeggio chords, a phrase and an echo |
 | `examples/instrument-demo.modc` | Six instruments from one sample: envelopes, filter sweeps, releases and overlapping notes |
 | `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums, a bass with one sample for each string, note slides, vibrato and volume slides |
-| `examples/phonk.modc` | Drift phonk: a cowbell melody with an echo, and a long bass drum with slides |
-| `examples/cha-cha.modc` | A cha-cha-chá: a piano in octaves, congas, a flute and a cowbell solo |
-| `examples/dub.modc` | Dub: short organ chords, a siren from a pitch envelope, and echoes |
-| `examples/house.modc` | Piano house: chords with four notes, an organ bass and strings |
-| `examples/kernel-panic.modc` | Synth pop: a fast cowbell tune, and popcorn from two cowbells |
+| `examples/phonk.modc` | Drift phonk: a cowbell melody with an echo, a filter that opens, and a bridge in half time |
+| `examples/cha-cha.modc` | A cha-cha-chá: a piano in octaves, congas, a flute, an electric piano and a cowbell solo |
+| `examples/dub.modc` | Dub: short organ chords, a siren from a pitch envelope, echoes, and the noise of a record |
+| `examples/house.modc` | Piano house: chords with four notes, and strings that become quiet at each kick |
+| `examples/kernel-panic.modc` | Synth pop: a fast cowbell tune, a lead with slides, and popcorn from two cowbells |
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 
