@@ -268,3 +268,117 @@ fn only_an_it_module_can_have_channel_numbers() {
         );
     }
 }
+
+/// A song that uses most of the language, with the text that modc writes for its module.
+const CONVERTED: &str = "\
+song \"T\" tempo=140
+
+sample a \"s-samples/01-a.wav\" volume=30 pan=9 root=D-4
+sample b \"s-samples/02-b.wav\" loop=1..4
+
+instrument pad a:..B-4 b:C-5.. volume=50 volume-envelope=0:64,9:20:sustain,30:0 fade=30 new-note=release
+
+pattern p0 rows=32 {
+  b channel=1: C-5     .       .       .       | E-5:20  .       .       .
+               .       .       .       .       | G-5/H84 .       ^^      .
+               .*16
+  a channel=1: .   .   D-4 .   | .   .   .   .   | .   .   .   .   | .   .   .   .
+               .*16
+  b channel=2: .*16
+               C-6 .   .   .   | .   .   .   .   | .   .   .   .   | .   .   .   .
+  pad:         C-4 .   .   .   | .   .   .   .   | C-5 .   .   .   | .   .   .   ==
+               .*16
+}
+
+pattern p1 rows=33 {
+  pad: .*32
+       D05
+}
+
+order p0*2 p1 p0
+";
+
+#[test]
+fn converts_a_module_to_the_same_text() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("convert");
+    std::fs::create_dir_all(directory.join("s-samples")).unwrap();
+    for name in ["01-a.wav", "02-b.wav"] {
+        std::fs::write(directory.join("s-samples").join(name), WAV).unwrap();
+    }
+    let module = modc::compile(CONVERTED, &directory).unwrap();
+    let converted = modc::convert(&module, Path::new("s-samples")).unwrap();
+    // The sample rate contains the root note.
+    assert_eq!(converted.source, CONVERTED.replace(" root=D-4", ""));
+    assert_eq!(converted.warnings, [""; 0]);
+    let names: Vec<_> = converted.samples.iter().map(|(path, _)| path).collect();
+    assert_eq!(
+        names,
+        [
+            Path::new("s-samples/01-a.wav"),
+            Path::new("s-samples/02-b.wav")
+        ]
+    );
+}
+
+#[test]
+fn refuses_to_convert_a_file_that_is_not_a_module() {
+    let error = modc::convert(b"RIFF", Path::new("")).unwrap_err();
+    assert!(matches!(error, Error::ReadModule { .. }), "{error:?}");
+    assert_eq!(
+        error.to_string(),
+        "the file is not an IT module. Open it in OpenMPT and save it as an IT module"
+    );
+}
+
+#[test]
+fn writes_the_text_and_the_samples_but_does_not_replace_files() {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("convert_command");
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let module = compile("convert_command", SONG, WAV).unwrap();
+    std::fs::write(directory.join("m.it"), &module).unwrap();
+    let run = |arguments: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_modc"))
+            .args(arguments)
+            .current_dir(&directory)
+            .output()
+            .unwrap();
+        let errors = String::from_utf8(output.stderr).unwrap();
+        (output.status.success(), errors)
+    };
+    let read = |name: &str| std::fs::read(directory.join(name));
+
+    assert_eq!(run(&["m.it"]), (true, String::new()));
+    let source = String::from_utf8(read("m.modc").unwrap()).unwrap();
+    assert!(
+        source.contains("sample a \"m-samples/01-a.wav\"\n"),
+        "{source}"
+    );
+    assert_eq!(run(&["m.modc", "-o", "again.it"]), (true, String::new()));
+    assert_eq!(read("again.it").unwrap(), module);
+
+    let refused = |name: &str| {
+        let error = format!("the file {name} already exists, and modc does not replace it. Use `-o` to give a different name\n");
+        (false, error)
+    };
+    assert_eq!(run(&["m.it"]), refused("m-samples/01-a.wav"));
+    std::fs::remove_dir_all(directory.join("m-samples")).unwrap();
+    std::fs::write(directory.join("m.modc"), "my text").unwrap();
+    assert_eq!(run(&["m.it"]), refused("m.modc"));
+    assert_eq!(read("m.modc").unwrap(), b"my text");
+    assert!(!directory.join("m-samples").exists());
+
+    // The module has a different mixing volume.
+    let mut loud = module.clone();
+    loud[49] = 100;
+    std::fs::write(directory.join("loud.it"), &loud).unwrap();
+    let (success, errors) = run(&["loud.it", "--deny-warnings"]);
+    assert!(!success);
+    assert!(
+        errors.starts_with("loud.it: warning: module: the module has a different mixing volume"),
+        "{errors}"
+    );
+    assert!(!directory.join("loud.modc").exists());
+    assert!(run(&["loud.it"]).0);
+    assert!(directory.join("loud.modc").exists());
+}
