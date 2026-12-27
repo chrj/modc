@@ -117,16 +117,17 @@ pattern soft {
           E-5 . . . C-5 . A-5 . | . . G-5 . . . E-5 . | F#5 . . . H64 H00 H00 H00 | H00 H00 == . . . . .
 }
 
-// The classic end: cha, cha, cha.
-pattern end rows=32 {
-  splash: .*12 x .*19
-  bell:   x... x... x.x. x... .*16
-  conga:  x... x... x.x. x... .*16
-  slap:   .... .... x.x. x... .*16
-  upright: A-2 . . . E-3 . . . | A-2 . A-2 . A-2 . . . | .*16
-  piano:  A-4 . . . E-5 . . . | A-5 . A-5 . A-5 . . . | .*16
-  octave: C-5 . . . C-5 . . . | C-5 . C-5 . C-5 . . . | .*16
-  flute echo=6,9:  .*8 | E-6 . G-6 . A-6 . == . | .*16
+// Only the drums play in the first bar, and they become louder. Then the classic end: cha, cha, cha.
+pattern end rows=48 {
+  splash: .*28 x .*19
+  bell:   x . . . x:40 . . . | x:46 . . . x:54 . x:58 . | x... x... x.x. x... .*16
+  clave:  x . . x . . x . | . . x . x . . . | .*32
+  conga:  x . x:34 . . . x:38 . | x:40 . x:44 x:46 x:48 x:50 x:52 x | x... x... x.x. x... .*16
+  slap:   . . . . x:26 . . x:28 | . x:30 . . x:34 . x:40 x | .... .... x.x. x... .*16
+  upright: .*16 | A-2 . . . E-3 . . . | A-2 . A-2 . A-2 . . . | .*16
+  piano:  .*16 | A-4 . . . E-5 . . . | A-5 . A-5 . A-5 . . . | .*16
+  octave: .*16 | C-5 . . . C-5 . . . | C-5 . C-5 . C-5 . . . | .*16
+  flute echo=6,9:  .*24 | E-6 . G-6 . A-6 . == . | .*16
 }
 
 order intro verse tune bridge tune solo soft*2 bridge tune end
