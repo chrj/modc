@@ -99,7 +99,7 @@ pub struct Sound {
 /// Gives the difference in the sound of an effect that MOD contains.
 pub fn difference(effect: Effect) -> Option<&'static str> {
     match effect.letter() {
-        'E' | 'F' | 'G' => Some("a slide does not have the same speed as in IT, because the steps of the pitch have a different size"),
+        'E'..='G' => Some("a slide does not have the same speed as in IT, because the steps of the pitch have a different size"),
         'H' | 'U' | 'K' => Some("the vibrato is slower than in IT, because it does not move on the first tick of a row, and its depth is not fully the same"),
         'R' => Some("the tremolo is slower than in IT, because it does not move on the first tick of a row"),
         _ => None,
