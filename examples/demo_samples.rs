@@ -8,6 +8,11 @@ const RATE: u32 = 44_100;
 const CYCLE: usize = 169;
 /// 100 cycles of a middle C at `RATE`.
 const SOLO_LOOP: usize = 16_856;
+/// The sample rate for `examples/four-channels.modc`. One cycle of 64 frames is a middle C.
+///
+/// A MOD module cannot play a sample at more than approximately 31 kHz.
+/// With this rate, a sample can play almost an octave above its recorded pitch.
+const SMALL_RATE: u32 = 16_744;
 
 fn main() -> std::io::Result<()> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/samples");
@@ -33,6 +38,7 @@ fn main() -> std::io::Result<()> {
         (TAU * pitch + 2.0 * (-t * 5.0).exp() * (TAU * pitch * 3.5).sin()).sin() * (-t * 3.0).exp()
     });
 
+    write_small(&directory, &kick, &snare, &hat)?;
     for (name, frames) in [
         ("kick", kick),
         ("snare", snare),
@@ -41,7 +47,10 @@ fn main() -> std::io::Result<()> {
         ("lead", lead),
         ("bell", bell),
     ] {
-        std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
+        std::fs::write(
+            directory.join(name).with_extension("wav"),
+            wav(&frames, RATE),
+        )?;
     }
     write_big_beat(&directory, &noise)?;
     write_cowbells(&directory, &noise)?;
@@ -90,9 +99,51 @@ fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         .collect();
 
     for (name, frames) in [("bb-stab", stab), ("bb-solo", solo), ("bb-riser", riser)] {
-        std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
+        std::fs::write(
+            directory.join(name).with_extension("wav"),
+            wav(&frames, RATE),
+        )?;
     }
     Ok(())
+}
+
+/// Makes the drums and the waves for `examples/four-channels.modc`.
+fn write_small(directory: &Path, kick: &[f64], snare: &[f64], hat: &[f64]) -> std::io::Result<()> {
+    let wave = |frames: usize, count: u32, level: fn(f64) -> f64| -> Vec<f64> {
+        (0..frames)
+            .map(|frame| harmonics(frame as f64 / frames as f64, count, level))
+            .collect()
+    };
+    // The bass has two times the frames, so its pitch is an octave lower.
+    let bass = wave(128, 12, |n| 1.0 / n);
+    let lead = wave(64, 15, |n| (n % 2.0) / n);
+    for (name, frames) in [
+        ("small-kick", reduce(kick)),
+        ("small-snare", reduce(snare)),
+        ("small-hat", reduce(hat)),
+        ("small-bass", bass),
+        ("small-lead", lead),
+    ] {
+        std::fs::write(
+            directory.join(name).with_extension("wav"),
+            wav(&scale(&frames, 0.8), SMALL_RATE),
+        )?;
+    }
+    Ok(())
+}
+
+/// Changes the sample rate from `RATE` to `SMALL_RATE`.
+fn reduce(input: &[f64]) -> Vec<f64> {
+    let input = low_pass(input, 0.7, |_| 7000.0);
+    let step = f64::from(RATE) / f64::from(SMALL_RATE);
+    (0..)
+        .map(|frame| f64::from(frame) * step)
+        .map_while(|position| {
+            let index = position as usize;
+            let part = position.fract();
+            Some(input.get(index)? * (1.0 - part) + input.get(index + 1)? * part)
+        })
+        .collect()
 }
 
 /// The C above middle C. The cowbells have this pitch.
@@ -113,6 +164,10 @@ fn write_cowbells(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         (square(t, HIGH_C) + 0.7 * square(t, HIGH_C * 1.49)) * level
     });
     let electronic = high_pass(&electronic, 400.0);
+    std::fs::write(
+        directory.join("small-cowbell.wav"),
+        wav(&reduce(&scale(&electronic, 0.8)), SMALL_RATE),
+    )?;
     // The parts of the sound of a metal plate, and the hit of the stick.
     let metal = [
         (1.0, 1.0, 14.0),
@@ -346,7 +401,10 @@ fn write_all<const N: usize>(
     samples: [(&str, Vec<f64>); N],
 ) -> std::io::Result<()> {
     for (name, frames) in samples {
-        std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
+        std::fs::write(
+            directory.join(name).with_extension("wav"),
+            wav(&frames, RATE),
+        )?;
     }
     Ok(())
 }
@@ -436,13 +494,13 @@ fn noise(frames: usize) -> Vec<f64> {
         .collect()
 }
 
-fn wav(frames: &[f64]) -> Vec<u8> {
+fn wav(frames: &[f64], rate: u32) -> Vec<u8> {
     let size = frames.len() as u32 * 2;
     let mut out = b"RIFF".to_vec();
     out.extend((36 + size).to_le_bytes());
     out.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
-    out.extend(RATE.to_le_bytes());
-    out.extend((RATE * 2).to_le_bytes());
+    out.extend(rate.to_le_bytes());
+    out.extend((rate * 2).to_le_bytes());
     out.extend(b"\x02\0\x10\0data");
     out.extend(size.to_le_bytes());
     out.extend(
