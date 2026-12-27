@@ -73,7 +73,7 @@ pattern tune {
   upright: walk*2
   piano:  montuno*2
   octave: montuno-12 montuno-12
-  flute:  E-6 . . . C-6 . E-6 . | . . A-6 . . . G-6 . | F#6 . . . H64 H00 E-6 . | . . D-6 . == . . .
+  flute echo=6,9:  E-6 . . . C-6 . E-6 . | . . A-6 . . . G-6 . | F#6 . . . H64 H00 E-6 . | . . D-6 . == . . .
           C-6 . . . A-5 . C-6 . | . . E-6 . . . D-6 . | A-5 . . . H64 H00 H00 H00 | H00 H00 == . . . . .
 }
 
@@ -87,7 +87,7 @@ pattern bridge {
            . . . . . . G-2 . | . . . . E-2 . . . | . . . . . . B-2 . | . . . . A-2 . . .
   piano:  bridge
   octave: bridge-12
-  flute:  F-6 . . . D-6 . A-5 . | . . . . D-6 . . . | B-5 . . . D-6 . F-6 . | . . H64 H00 == . . .
+  flute echo=6,9:  F-6 . . . D-6 . A-5 . | . . . . D-6 . . . | B-5 . . . D-6 . F-6 . | . . H64 H00 == . . .
           E-6 . . . C-6 . G-5 . | . . . . C-6 . . . | B-5 . . . D-6 . G#6 . | . . H64 H00 H00 H00 == .
 }
 
@@ -113,7 +113,7 @@ pattern soft {
   electric chords=channels:
           A-4min7 .*5 A-4min7:30 . | . . . . D-4dom7 . . . | . . . . . . D-4dom7:30 . | . . . . A-4min7 . . .
           . . . . . . A-4min7:30 . | . . . . D-4dom7 . . . | . . . . . . D-4dom7:30 . | . . . . . . . .
-  flute:  C-5 . . . A-4 . C-5 . | . . E-5 . . . . . | D-5 . . . H64 H00 C-5 . | . . A-4 . == . . .
+  flute echo=6,9:  C-5 . . . A-4 . C-5 . | . . E-5 . . . . . | D-5 . . . H64 H00 C-5 . | . . A-4 . == . . .
           E-5 . . . C-5 . A-5 . | . . G-5 . . . E-5 . | F#5 . . . H64 H00 H00 H00 | H00 H00 == . . . . .
 }
 
@@ -126,7 +126,7 @@ pattern end rows=32 {
   upright: A-2 . . . E-3 . . . | A-2 . A-2 . A-2 . . . | .*16
   piano:  A-4 . . . E-5 . . . | A-5 . A-5 . A-5 . . . | .*16
   octave: C-5 . . . C-5 . . . | C-5 . C-5 . C-5 . . . | .*16
-  flute:  .*8 | E-6 . G-6 . A-6 . == . | .*16
+  flute echo=6,9:  .*8 | E-6 . G-6 . A-6 . == . | .*16
 }
 
 order intro verse tune bridge tune solo soft*2 bridge tune end

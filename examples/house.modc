@@ -5,6 +5,7 @@ sample cowbell "samples/cowbell.wav"   volume=56 root=C-6 pan=42
 sample kick    "samples/club-kick.wav" volume=62
 sample clap    "samples/clap.wav"      volume=42
 sample open    "samples/open-hat.wav"  volume=34 pan=36
+sample hat     "samples/hat.wav"       volume=34 pan=44
 sample shaker  "samples/shaker.wav"    volume=26 pan=20
 sample keys    "samples/piano.wav"     volume=26 pan=26
 sample drawbar "samples/organ.wav"     volume=46 loop=all
@@ -35,6 +36,17 @@ phrase low {
 // The loud hits are between the beats. The quiet hits are one tick late.
 phrase shake {
   x:16 x:9/delay(1) x:26 x:12/delay(1)
+}
+
+// The volume is different for each hit, and the swing is in the late hits.
+phrase hats {
+  x:18 . . x:14/delay(2) | x:22 . . . | x:16 x:8/delay(2) . . | x:24 . . x:18/delay(2)
+  x:18 . . . | x:22 . . x:12/delay(2) | x:16 . . x:20/delay(2) | x:24 x:10/delay(2) . x:14/delay(2)
+}
+
+phrase opens {
+  . . x:34 . | . . x:27 . | . . x:31 . | . . x:22 .
+  . . x:34 . | . . x:25/delay(1) . | . . x:30 . | . . x:36 x:14/delay(2)
 }
 
 // The volume of the strings decreases at each kick and then increases again.
@@ -72,7 +84,8 @@ pattern groove {
   crash:   x .*63
   kick:    [x...]*15 x..x
   clap:    [.... x...]*8
-  open:    [..x.]*16
+  open:    opens*2
+  hat:     hats*2
   shaker:  shake*16
   cowbell: [x..x ..x. ..x. x...]*3 | x..x ..x. x.x. xx.x
   bass:    low
@@ -86,7 +99,8 @@ pattern chorus {
   crash:   x .*63
   kick:    [x...]*16
   clap:    [.... x...]*7 .... x:42 . x:22 x:32
-  open:    [..x.]*16
+  open:    opens*2
+  hat:     hats*2
   shaker:  shake*16
   cowbell: hook
   bass:    low

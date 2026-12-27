@@ -8,6 +8,7 @@ sample left    "samples/cowbell-hand.wav" volume=44 root=C-6 pan=12
 sample right   "samples/cowbell-hand.wav" volume=44 root=C-6 pan=52
 sample kick    "samples/club-kick.wav"    volume=56
 sample clap    "samples/clap.wav"         volume=36
+sample tom     "samples/conga.wav"        volume=60 root=C-5
 sample hat     "samples/hat.wav"          volume=36 pan=40
 sample open    "samples/open-hat.wav"     volume=24 pan=40
 sample drawbar "samples/organ.wav"        volume=40 loop=all
@@ -52,7 +53,9 @@ pattern theme {
   cowbell: tune
   left:  [..x. ....]*8
   right: [.... ..x.]*8
-  kick:  [x...]*16
+  kick:  [x...]*15 x.x.
+  // Each part ends with a different fill.
+  clap:  .*56 | . . . . x:22 . x:30 x:38
   hat:   [x . x:24/delay(1) x:14]*16
   bass:  line
 }
@@ -63,8 +66,9 @@ pattern full {
   low:   tune-12
   left:  [..x. ...x]*8
   right: [.... ..x.]*8
-  kick:  [x...]*16
-  clap:  [.... x...]*7 .... x:36 . x:20 x:28
+  kick:  [x...]*14 x... ....
+  tom:   .*56 | C-5 . C-5 A-4 | . A-4 F-4 F-4
+  clap:  [.... x...]*7 .*8
   hat:   [x . x:24/delay(1) x:14]*16
   open:  [..x.]*16
   bass:  line
@@ -77,8 +81,26 @@ pattern chorus {
   cowbell: tune
   left:  [..x. ...x]*8
   right: [.... ..x.]*8
-  kick:  [x...]*16
-  clap:  [.... x...]*7 .... x:36 . x:20 x:28
+  kick:  [x...]*15 ..x.
+  clap:  [.... x...]*6 | .... x... | x:18/retrigger(3) x:22/retrigger(3) x:26/retrigger(3) x:30/retrigger(3) | x:36/retrigger(3) x:40/retrigger(3) . .
+  hat:   [x . x:24/delay(1) x:14]*16
+  open:  [..x.]*16
+  bass:  line
+  strings chords=channels: == .*63
+  lead:  A-5 .*5 H64 H00 | G-5/glide(16) G00 . . H64 H00 H00 H00
+         A-5/glide(16) G00 .*6 | D-6/glide(16) G00 G00 . C#6/glide(16) G00 . .
+         C-6/glide(16) G00 .*4 H64 H00 | D-6/glide(16) G00 . . A#5/glide(16) G00 G00 .
+         A-5/glide(16) G00 . . C#6/glide(16) G00 . . | D-6/glide(16) G00 . H64 H00 H00 == .
+}
+
+pattern last {
+  crash: x .*63
+  cowbell: tune
+  left:  [..x. ...x]*8
+  right: [.... ..x.]*8
+  kick:  [x...]*12 | x..x ..x. x.x. x...
+  tom:   .*56 | E-5 C-5 . A-4 . F-4 . . 
+  clap:  [.... x...]*6 | . . . . x . . x | . . x . x . x x
   hat:   [x . x:24/delay(1) x:14]*16
   open:  [..x.]*16
   bass:  line
@@ -119,4 +141,4 @@ pattern ready {
   ding:    .*48 G-6 .*15
 }
 
-order heat theme full bridge chorus*2 ready
+order heat theme full bridge chorus last ready
