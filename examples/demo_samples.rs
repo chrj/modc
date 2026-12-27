@@ -44,6 +44,9 @@ fn main() -> std::io::Result<()> {
         std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
     }
     write_big_beat(&directory, &noise)?;
+    write_cowbells(&directory, &noise)?;
+    write_percussion(&directory, &noise)?;
+    write_keys(&directory, &noise)?;
     println!("{}", directory.display());
     Ok(())
 }
@@ -89,6 +92,203 @@ fn write_big_beat(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
     }
     Ok(())
+}
+
+/// The C above middle C. The cowbells have this pitch.
+const HIGH_C: f64 = 523.25;
+
+/// Makes an electronic cowbell, and a cowbell for a hand and a stick.
+fn write_cowbells(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
+    // Two square waves that are almost a fifth apart.
+    let square = |t: f64, frequency: f64| {
+        (1..=15)
+            .step_by(2)
+            .map(f64::from)
+            .map(|n| (TAU * n * frequency * t).sin() / n)
+            .sum::<f64>()
+    };
+    let electronic = render(0.6, |t| {
+        let level = 0.5 * (-t * 45.0).exp() + 0.5 * (-t * 7.0).exp();
+        (square(t, HIGH_C) + 0.7 * square(t, HIGH_C * 1.49)) * level
+    });
+    let electronic = high_pass(&electronic, 400.0);
+    // The parts of the sound of a metal plate, and the hit of the stick.
+    let metal = [
+        (1.0, 1.0, 14.0),
+        (1.51, 0.8, 18.0),
+        (2.74, 0.5, 30.0),
+        (4.3, 0.3, 45.0),
+    ];
+    let hand = render(0.4, |t| {
+        let plate: f64 = metal
+            .iter()
+            .map(|(ratio, level, decay)| {
+                level * (TAU * HIGH_C * ratio * t).sin() * (-t * decay).exp()
+            })
+            .sum();
+        0.4 * drive(2.0 * plate) + 0.3 * hiss(noise, t) * (-t * 250.0).exp()
+    });
+    write_all(
+        directory,
+        [
+            ("cowbell", scale(&electronic, 0.8)),
+            ("cowbell-hand", scale(&hand, 0.8)),
+        ],
+    )
+}
+
+fn write_percussion(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
+    // The drum starts at a higher pitch, and `bend` is the size of this change in cycles.
+    let skin = |t: f64, frequency: f64, bend: f64, decay: f64| {
+        (TAU * (frequency * t + bend * (1.0 - (-t * 40.0).exp()))).sin() * (-t * decay).exp()
+    };
+    let conga = render(0.4, |t| {
+        skin(t, 196.0, 0.6, 11.0)
+            + 0.3 * skin(t, 312.0, 0.3, 25.0)
+            + 0.2 * hiss(noise, t) * (-t * 200.0).exp()
+    });
+    let slap = render(0.15, |t| {
+        0.6 * skin(t, 330.0, 0.4, 40.0) + 0.6 * hiss(noise, t) * (-t * 60.0).exp()
+    });
+    let clave = render(0.12, |t| (TAU * 2500.0 * t).sin() * (-t * 45.0).exp());
+    let rim = render(0.1, |t| {
+        ((TAU * 1700.0 * t).sin() + 0.6 * (TAU * 450.0 * t).sin()) * (-t * 60.0).exp()
+    });
+    let shaker = render(0.12, |t| {
+        hiss(noise, t) * (t * 40.0).min(1.0) * (-t * 35.0).exp()
+    });
+    // A clap is four short bursts of noise.
+    let clap = render(0.3, |t| {
+        let burst = (0..3)
+            .map(|n| t - f64::from(n) * 0.011)
+            .filter(|time| *time >= 0.0)
+            .map(|time| (-time * 250.0).exp())
+            .fold(0.0, f64::max);
+        let tail = if t > 0.033 {
+            (-(t - 0.033) * 22.0).exp()
+        } else {
+            0.0
+        };
+        hiss(noise, t) * burst.max(tail)
+    });
+    let clap = low_pass(&high_pass(&clap, 700.0), 1.2, |_| 3500.0);
+    let open_hat = render(0.35, |t| hiss(noise, t) * (-t * 11.0).exp());
+    let club_kick = render(0.4, |t| {
+        drive(2.5 * skin(t, 48.0, 3.0, 9.0)) + 0.2 * hiss(noise, t) * (-t * 300.0).exp()
+    });
+    let boom = render(1.4, |t| {
+        // The pitch is C, three octaves below middle C.
+        let phase = 65.41 * t + 0.8 * (1.0 - (-t * 30.0).exp());
+        drive(3.0 * (TAU * phase).sin() * (-t * 1.8).exp()) * ((1.4 - t) * 20.0).min(1.0)
+    });
+    write_all(
+        directory,
+        [
+            ("conga", scale(&conga, 0.8)),
+            ("conga-slap", scale(&slap, 0.8)),
+            ("clave", scale(&clave, 0.7)),
+            ("rim", scale(&rim, 0.7)),
+            ("shaker", scale(&high_pass(&shaker, 5000.0), 0.6)),
+            ("clap", scale(&clap, 0.8)),
+            ("open-hat", scale(&high_pass(&open_hat, 7000.0), 0.6)),
+            ("club-kick", scale(&club_kick, 0.95)),
+            ("boom", scale(&boom, 0.9)),
+        ],
+    )
+}
+
+fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
+    const MIDDLE_C: f64 = 261.63;
+    // The high harmonics of a string end first.
+    let string = |t: f64, frequency: f64, decay: f64| {
+        (1..=12)
+            .map(f64::from)
+            .map(|n| {
+                let stretch = n * (1.0 + 0.0004 * n * n).sqrt();
+                (TAU * frequency * stretch * t).sin() * (-t * decay * (0.5 + 0.5 * n)).exp() / n
+            })
+            .sum::<f64>()
+    };
+    let piano = render(1.6, |t| {
+        (string(t, MIDDLE_C, 2.4) + 0.6 * string(t, MIDDLE_C * 1.002, 2.8))
+            * ((1.6 - t) * 20.0).min(1.0)
+            + 0.15 * hiss(noise, t) * (-t * 150.0).exp()
+    });
+    let upright = render(1.0, |t| {
+        (string(t, MIDDLE_C / 4.0, 3.0) + 0.1 * hiss(noise, t) * (-t * 120.0).exp())
+            * ((1.0 - t) * 20.0).min(1.0)
+    });
+    let organ = cycle(|phase| {
+        [
+            (1.0, 1.0),
+            (2.0, 0.8),
+            (3.0, 0.6),
+            (4.0, 0.3),
+            (6.0, 0.2),
+            (8.0, 0.2),
+        ]
+        .iter()
+        .map(|(n, level)| level * (TAU * n * phase).sin())
+        .sum()
+    });
+    let reed = cycle(|phase| {
+        harmonics(
+            phase,
+            20,
+            |n| if n % 2.0 == 1.0 { 1.0 } else { 0.5 } / n.powf(0.8),
+        )
+    });
+    let flute = cycle(|phase| harmonics(phase, 4, |n| [1.0, 0.35, 0.12, 0.04][n as usize - 1]));
+    let sub = cycle(|phase| harmonics(phase, 3, |n| [1.0, 0.25, 0.1][n as usize - 1]));
+    // The waves make 99, 100 and 101 cycles in the loop, so the loop has no click.
+    let strings: Vec<f64> = (0..2 * SOLO_LOOP)
+        .map(|frame| {
+            let position = frame as f64 / SOLO_LOOP as f64;
+            [99.0, 100.0, 101.0]
+                .iter()
+                .map(|cycles| 1.0 - 2.0 * (position * cycles).fract())
+                .sum()
+        })
+        .collect();
+    let strings = low_pass(&strings, 0.7, |_| 3500.0);
+    write_all(
+        directory,
+        [
+            ("piano", scale(&piano, 0.8)),
+            ("upright", scale(&upright, 0.9)),
+            ("organ", scale(&organ, 0.7)),
+            ("reed", scale(&reed, 0.7)),
+            ("flute", scale(&flute, 0.7)),
+            ("sub", scale(&sub, 0.8)),
+            ("strings", scale(&strings, 0.7)),
+        ],
+    )
+}
+
+fn write_all<const N: usize>(
+    directory: &Path,
+    samples: [(&str, Vec<f64>); N],
+) -> std::io::Result<()> {
+    for (name, frames) in samples {
+        std::fs::write(directory.join(name).with_extension("wav"), wav(&frames))?;
+    }
+    Ok(())
+}
+
+/// Changes the volume, so that the loudest frame has the level `peak`.
+fn scale(frames: &[f64], peak: f64) -> Vec<f64> {
+    let loudest = frames.iter().fold(0.0, |max: f64, v| max.max(v.abs()));
+    frames.iter().map(|v| v / loudest * peak).collect()
+}
+
+/// The value of the noise at a time.
+fn hiss(noise: &[f64], t: f64) -> f64 {
+    noise[(t * f64::from(RATE)) as usize % noise.len()]
+}
+
+fn high_pass(input: &[f64], cutoff: f64) -> Vec<f64> {
+    let low = low_pass(input, 0.7, |_| cutoff);
+    input.iter().zip(low).map(|(v, low)| v - low).collect()
 }
 
 fn render(seconds: f64, voice: impl Fn(f64) -> f64) -> Vec<f64> {
