@@ -2,8 +2,8 @@
 
 use crate::channel::State;
 use crate::module::{pattern_voices, Problem, Voice};
-use crate::parse::Position;
-use crate::song::{Pattern, Song};
+use crate::parse::{Places, Position};
+use crate::song::{Cell, Pattern, Song};
 
 /// A row of an entry in the order.
 #[derive(Debug, PartialEq, Eq)]
@@ -53,7 +53,8 @@ pub fn steps(song: &Song) -> Vec<Step> {
             let breaks = parameters(pattern, row, 'C');
             let mut next = Vec::new();
             if has_loop_end(pattern, row) {
-                next.push(stay(entry, 0));
+                let starts = loop_starts(pattern, row);
+                next.extend(starts.into_iter().map(|start| stay(entry, start)));
             }
             if !jumps.is_empty() || !breaks.is_empty() {
                 let entries = if jumps.is_empty() {
@@ -96,6 +97,15 @@ fn has_loop_end(pattern: &Pattern, row: usize) -> bool {
         .any(|parameter| (0xB1..=0xBF).contains(parameter))
 }
 
+/// The rows where a loop that ends in a row can start. Without `SB0`, this is the first row.
+fn loop_starts(pattern: &Pattern, end: usize) -> Vec<usize> {
+    let mut starts: Vec<usize> = (1..=end)
+        .filter(|&row| parameters(pattern, row, 'S').contains(&0xB0))
+        .collect();
+    starts.push(0);
+    starts
+}
+
 /// Finds the state of a channel before each step. A step that never plays has no state.
 ///
 /// `after` gives the state after a step. If the song can come to a step in more than one way, the
@@ -133,7 +143,7 @@ fn states(steps: &[Step], mut after: impl FnMut(&Step, State) -> State) -> Vec<O
 /// row that never plays has no state.
 ///
 /// `after` gives the state after a step.
-pub fn row_states(
+fn row_states(
     song: &Song,
     steps: &[Step],
     after: impl FnMut(&Step, State) -> State,
@@ -151,6 +161,53 @@ pub fn row_states(
         };
     }
     rows
+}
+
+/// Translates all cells of a voice, and gives the cells that the format cannot contain.
+///
+/// `next` translates a cell in a row, and changes the state to the state after the cell. `write`
+/// gets the pattern, the row and the cell of the module.
+pub fn translate<C>(
+    song: &Song,
+    places: &Places,
+    steps: &[Step],
+    voice: Voice,
+    mut next: impl FnMut(&mut State, usize, &Cell) -> Result<C, String>,
+    mut write: impl FnMut(usize, usize, C),
+) -> Vec<Problem> {
+    // The position of the track in each pattern.
+    let positions: Vec<Option<usize>> = song
+        .patterns
+        .iter()
+        .map(|pattern| pattern_voices(pattern).position(|v| v == voice))
+        .collect();
+    let states = row_states(song, steps, |step, mut state| {
+        if let Some(position) = positions[step.pattern] {
+            let cell = &song.patterns[step.pattern].tracks[position].cells[step.row];
+            // The next loop translates the cell again and reports its error.
+            let _ = next(&mut state, step.row, cell);
+        }
+        state
+    });
+    let mut problems = Vec::new();
+    for (index, pattern) in song.patterns.iter().enumerate() {
+        let Some(position) = positions[index] else {
+            continue;
+        };
+        let mut state = State::START;
+        for (row, cell) in pattern.tracks[position].cells.iter().enumerate() {
+            // A row that never plays comes after the previous row.
+            state = states[index][row].unwrap_or(state);
+            match next(&mut state, row, cell) {
+                Ok(cell) => write(index, row, cell),
+                Err(reason) => problems.push(Problem {
+                    at: places.cells[index][position][row],
+                    reason,
+                }),
+            }
+        }
+    }
+    problems
 }
 
 /// Finds the rows with two effects that a format can only play in different rows.
@@ -223,7 +280,7 @@ mod tests {
     /// first entry of the order `a b a`. The pattern `b` has 40 rows.
     #[test]
     fn finds_the_next_rows() {
-        let cases: [(&str, usize, &[usize]); 10] = [
+        let cases: [(&str, usize, &[usize]); 11] = [
             ("s: .*32", 0, &[1]),
             ("s: .*32", 31, &[32]),
             ("s: . C00 .*30", 1, &[32]),
@@ -235,6 +292,7 @@ mod tests {
             // The order does not have the entry 3.
             ("s: . B03 .*30", 1, &[]),
             ("s: SB0 .*4 SB2 .*26", 5, &[0, 6]),
+            ("s: . SB0 .*3 SB2 .*26", 5, &[1, 0, 6]),
             ("s: . B00 .*30\ns: . B01 .*30", 1, &[0, 32]),
         ];
         for (tracks, row, expected) in cases {

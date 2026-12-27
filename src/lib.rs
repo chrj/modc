@@ -1,4 +1,4 @@
-//! A compiler from a text music language to Impulse Tracker and FastTracker 2 modules.
+//! A compiler from a text music language to Impulse Tracker, FastTracker 2 and ProTracker modules.
 
 #![warn(missing_docs)]
 
@@ -10,6 +10,7 @@ mod flow;
 mod it;
 mod module;
 mod parse;
+mod protracker;
 mod song;
 mod wav;
 mod xm;
@@ -154,6 +155,8 @@ pub enum Format {
     It,
     /// FastTracker 2.
     Xm,
+    /// ProTracker, with 4 channels.
+    Mod,
 }
 
 impl Format {
@@ -164,6 +167,7 @@ impl Format {
         match extension.as_str() {
             "it" => Some(Format::It),
             "xm" => Some(Format::Xm),
+            "mod" => Some(Format::Mod),
             _ => None,
         }
     }
@@ -204,6 +208,7 @@ pub fn compile_as(
     match format {
         Format::It => it::write(&song, &audio).map_err(|error| vec![error.into()]),
         Format::Xm => xm::write(&song, &places, &audio, is_strict).map_err(refused),
+        Format::Mod => protracker::write(&song, &places, &audio, is_strict).map_err(refused),
     }
 }
 
@@ -265,6 +270,7 @@ pub fn warnings_as(source: &str, format: Format) -> Result<Vec<Warning>, Error> 
     let differences = match format {
         Format::It => Vec::new(),
         Format::Xm => xm::differences(&song, &places),
+        Format::Mod => protracker::differences(&song, &places),
     };
     let differences = differences
         .into_iter()

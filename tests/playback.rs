@@ -18,15 +18,19 @@ const TICK: usize = 960;
 /// The frames that libopenmpt adds after the end of the song, to fade out: 0.1 seconds.
 const FADE_OUT: usize = 4_800;
 
-/// A WAV file with 10 cycles of a sine wave: mono, 16 bits, 8000 Hz.
+/// A WAV file with a sine wave: mono, 16 bits, 8000 Hz.
 ///
 /// The wave has a frequency of 500 Hz when the file plays at its recorded speed.
-fn sine() -> Vec<u8> {
-    let frames: Vec<u8> = (0..160)
+fn sine(cycles: u32) -> Vec<u8> {
+    let frames: Vec<u8> = (0..cycles * 16)
         .map(|frame| (20_000.0 * (TAU * f64::from(frame) / 16.0).sin()) as i16)
         .flat_map(i16::to_le_bytes)
         .collect();
-    let mut wav = b"RIFF\x64\x01\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1F\0\0\x80\x3E\0\0\x02\0\x10\0data\x40\x01\0\0".to_vec();
+    let size = frames.len() as u32;
+    let mut wav = b"RIFF".to_vec();
+    wav.extend((size + 36).to_le_bytes());
+    wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1F\0\0\x80\x3E\0\0\x02\0\x10\0data");
+    wav.extend(size.to_le_bytes());
     wav.extend(frames);
     wav
 }
@@ -37,7 +41,7 @@ fn directory(test: &str) -> PathBuf {
         .join("playback")
         .join(test);
     std::fs::create_dir_all(&directory).unwrap();
-    std::fs::write(directory.join("a.wav"), sine()).unwrap();
+    std::fs::write(directory.join("a.wav"), sine(10)).unwrap();
     directory
 }
 
@@ -272,8 +276,9 @@ fn a_warning_for_an_endless_note_agrees_with_the_audio() {
 
 #[test]
 #[ignore = "needs ffmpeg with libopenmpt"]
-fn an_xm_module_plays_the_same_as_an_it_module() {
-    let directory = directory("xm");
+fn xm_and_mod_modules_play_the_same_as_an_it_module() {
+    let directory = directory("formats");
+    std::fs::write(directory.join("long.wav"), sine(1000)).unwrap();
     let cases = [
         "s: C-5 A-5 C-6 A-3 C-5:20 . ^^ .*25",
         "s: x/D04 D00 D0F . x:20/D40 DF0 DF4 D3F .*24",
@@ -309,26 +314,88 @@ fn an_xm_module_plays_the_same_as_an_it_module() {
                 ""
             }
         );
-        let it = play_as(&directory, &song, Format::It);
-        let xm = play_as(&directory, &song, Format::Xm);
-        assert_eq!(it.len(), xm.len(), "{tracks}");
-        // The two formats have a different total volume.
-        let scale = peak(&it[..TICK]) / peak(&xm[..TICK]);
-        for (tick, (it, xm)) in ticks(&it).zip(ticks(&xm)).enumerate() {
-            // The start of a tick can contain the end of the previous tick.
-            let (it, xm) = (&it[TICK / 4..], &xm[TICK / 4..]);
-            let (volume, other) = (peak(it), peak(xm) * scale);
-            assert!(
-                (volume - other).abs() < 0.03,
-                "{tracks}: the volume at tick {tick} is {volume} in IT and {other} in XM"
-            );
-            if volume > 0.05 {
-                let (pitch, other) = (frequency(it), frequency(xm));
-                assert!(
-                    (pitch / other - 1.0).abs() < 0.01,
-                    "{tracks}: the pitch at tick {tick} is {pitch} Hz in IT and {other} Hz in XM"
-                );
+        assert_same_audio(&directory, &song, Format::Xm);
+    }
+
+    let cases = [
+        "s: C-5 E-5 C-6 G-4 C-5:20 . ^^ .*57",
+        "s: x/D04 D00 . x:20 D40 DF4 D3F .*57",
+        "s: x/EF4 FF4 FE8 . x x/SC2 :40 .*57",
+        "s: x x/SD2 ^^/SD3 x/SC0 x/J47 J00 J37 .*57",
+        "s: x/SE2 ^^ x/A03 . x/T96 .*59",
+        "s: x ^^ x:20 ^^ .*60\ns: SB0 . SB1 . SB0 . . SB2 .*56",
+        "e: x .*5 x/Q03 .*5 x/O04 .*51",
+        // Jumps
+        "s: C-5 C00 ^^ .*61\n}\npattern q rows=64 {\ns: .*6 :20 .*57",
+        "s: C-5 ^^ .*61 C04\n}\npattern q rows=40 {\ns: C-5 .*3 E-5/G08 .*35",
+    ];
+    for tracks in cases {
+        let song = format!(
+            "song \"T\"\n\
+             sample s \"a.wav\" loop=all volume=40\n\
+             sample e \"long.wav\"\n\
+             pattern p rows=64 {{\n{tracks}\n}}\norder p{}",
+            if tracks.contains("pattern q") {
+                " q"
+            } else {
+                ""
             }
+        );
+        assert_same_audio(&directory, &song, Format::Mod);
+    }
+}
+
+/// Compares the volume and the pitch of each tick with the IT module.
+fn assert_same_audio(directory: &Path, song: &str, format: Format) {
+    let it = play_as(directory, song, Format::It);
+    let other = play_as(directory, song, format);
+    // In MOD, a change of the tempo starts one tick later.
+    assert!(
+        it.len().abs_diff(other.len()) < TICK / 4,
+        "{format:?}: {song}: the lengths are {} and {}",
+        it.len(),
+        other.len()
+    );
+    // The two formats have a different total volume.
+    let scale = peak(&it[..TICK]) / peak(&other[..TICK]);
+    for (tick, (it, other)) in ticks(&it).zip(ticks(&other)).enumerate() {
+        // The start of a tick can contain the end of the previous tick.
+        let (it, other) = (&it[TICK / 4..], &other[TICK / 4..]);
+        let volumes = (peak(it), peak(other) * scale);
+        assert!(
+            (volumes.0 - volumes.1).abs() < 0.03,
+            "{song}: the volumes at tick {tick} in IT and {format:?} are {volumes:?}"
+        );
+        if volumes.0 > 0.05 {
+            let pitches = (frequency(it), frequency(other));
+            assert!(
+                (pitches.0 / pitches.1 - 1.0).abs() < 0.01,
+                "{song}: the pitches at tick {tick} in IT and {format:?} are {pitches:?}"
+            );
         }
+    }
+}
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn a_slide_in_a_mod_module_ends_at_the_same_pitch_as_in_an_it_module() {
+    let directory = directory("slides");
+    // The track, and a row after the slide.
+    let cases = [
+        ("s: C-5/E08 E00*3 .*60", 5),
+        ("s: C-5/F08 F04 F00*2 .*60", 5),
+        ("s: C-6/E10 E00*2 F10 .*60", 5),
+        ("s: C-5 G-5/G08 G00*4 .*58", 8),
+        ("s: C-6 C-5/G10 G00*2 L01*6 .*54", 11),
+    ];
+    for (track, last) in cases {
+        let song = song("", track).replace("rows=32", "rows=64");
+        let [it, other] = [Format::It, Format::Mod]
+            .map(|format| frequency(row(&play_as(&directory, &song, format), last)));
+        // 2% is 1/3 semitone.
+        assert!(
+            (it / other - 1.0).abs() < 0.02,
+            "{track}: the pitch is {it} Hz in IT and {other} Hz in MOD"
+        );
     }
 }

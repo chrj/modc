@@ -4,7 +4,7 @@ use std::fmt;
 
 use crate::effect::Effect;
 use crate::parse::{Places, Position};
-use crate::song::{Loop, Pattern, Sample, Song, Source};
+use crate::song::{Instrument, Level, Loop, NewNote, Pattern, Sample, Song, Source, Tone};
 use crate::wav::Audio;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,6 +174,32 @@ pub fn pattern_voices(pattern: &Pattern) -> impl Iterator<Item = Voice> + '_ {
                 .filter(|earlier| earlier.source == track.source)
                 .count(),
         })
+}
+
+/// Finds the options of an instrument that XM and MOD do not have.
+pub fn missing_options(format: &str, instrument: &Instrument) -> Vec<String> {
+    [
+        ("new-note", instrument.new_note != NewNote::Cut),
+        ("duplicate", instrument.duplicate_check.is_some()),
+        ("volume-swing", instrument.volume_swing > 0),
+        ("pan-swing", instrument.pan_swing != Level::MIN),
+        ("cutoff", instrument.cutoff.is_some()),
+        ("resonance", instrument.resonance.is_some()),
+        (
+            "pitch-envelope",
+            matches!(instrument.tone, Some(Tone::Pitch(_))),
+        ),
+        (
+            "filter-envelope",
+            matches!(instrument.tone, Some(Tone::Filter(_))),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, is_used)| *is_used)
+    .map(|(option, _)| {
+        format!("{format} has no equivalent for the option `{option}`. Remove it, or write an IT module")
+    })
+    .collect()
 }
 
 /// The first frame of the loop of a sample, and the first frame after the loop.

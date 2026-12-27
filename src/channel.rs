@@ -24,6 +24,8 @@ pub struct Before {
     pub slid: bool,
     /// `E` or `F` changed the pitch after a slide with `G` started.
     pub left_target: bool,
+    /// The volume can be different from the volume of the sample.
+    pub has_new_volume: bool,
     /// The note that plays, or the target of the slide. If more than one note is possible, the
     /// value is `None`.
     pub note: Option<Note>,
@@ -40,8 +42,15 @@ impl Before {
         panned: false,
         slid: false,
         left_target: false,
+        has_new_volume: false,
         note: None,
         previous: None,
+    };
+
+    /// The condition after a cut.
+    const CUT: Before = Before {
+        has_new_volume: true,
+        ..Before::START
     };
 
     fn or(self, other: Before) -> Before {
@@ -53,6 +62,7 @@ impl Before {
             panned: self.panned || other.panned,
             slid: self.slid || other.slid,
             left_target: self.left_target || other.left_target,
+            has_new_volume: self.has_new_volume || other.has_new_volume,
             note: same(self.note, other.note),
             previous: same(self.previous, other.previous),
         }
@@ -68,6 +78,7 @@ impl Before {
                 plain: self.silent,
                 target: self.plain || self.target,
                 left_target: false,
+                has_new_volume: false,
                 note: Some(note),
                 previous: self.note,
                 ..self
@@ -78,19 +89,21 @@ impl Before {
                 silent: false,
                 ..Before::START
             },
-            Some(Event::Cut) => Before::START,
+            Some(Event::Cut) => Before::CUT,
             Some(Event::Release) => Before {
                 released: true,
                 ..self
             },
             None => self,
         };
+        next.has_new_volume |=
+            cell.volume.is_some() || matches!(effect, Some(('D' | 'K' | 'L', _)));
         match effect {
             Some(('S', parameter @ 0xC0..=0xDF)) => {
                 // The effect applies only if the row has more ticks than its parameter.
                 let tick = (parameter & 0xF).max(1);
                 let (early, late) = match parameter {
-                    0xC0..=0xCF => (Before::START, next),
+                    0xC0..=0xCF => (Before::CUT, next),
                     _ => (next, self),
                 };
                 next = match (tick < *speeds.start(), tick < *speeds.end()) {
@@ -133,6 +146,11 @@ pub struct Memory {
     pub tremolo: (Option<u8>, Option<u8>),
     /// The pattern has an `SB0`, and no loop used it.
     pub has_loop_start: bool,
+    /// The depth of the last vibrato, with the steps of MOD.
+    pub vibrato_depth: Option<u8>,
+    /// The change of the pitch by `E` and `F` after the start of the note, in steps of 1/64
+    /// semitone. The value is `None` if it is not known.
+    pub bend: Option<i32>,
 }
 
 impl Memory {
@@ -151,6 +169,8 @@ impl Memory {
             vibrato: same_digits(self.vibrato, other.vibrato),
             tremolo: same_digits(self.tremolo, other.tremolo),
             has_loop_start: self.has_loop_start && other.has_loop_start,
+            vibrato_depth: same(self.vibrato_depth, other.vibrato_depth),
+            bend: same(self.bend, other.bend),
         }
     }
 }
@@ -178,6 +198,8 @@ impl State {
             vibrato: (None, None),
             tremolo: (None, None),
             has_loop_start: false,
+            vibrato_depth: None,
+            bend: None,
         },
     };
 
@@ -241,6 +263,16 @@ impl<'a> Channel<'a> {
         }
     }
 
+    /// The number of ticks in each row, if the song has only one speed.
+    pub fn ticks(&self) -> Option<u8> {
+        (self.speeds.start() == self.speeds.end()).then_some(*self.speeds.start())
+    }
+
+    /// The number of ticks in the shortest row of the song.
+    pub fn min_ticks(&self) -> u8 {
+        *self.speeds.start()
+    }
+
     /// Changes the conditions to the conditions after a cell.
     pub fn play(&mut self, cell: &song::Cell) {
         self.state.before = self.state.before.after(cell, &self.speeds);
@@ -289,6 +321,47 @@ impl<'a> Channel<'a> {
             return Err(format!("in {}, a slide to a note does not set the pan of the sample again. Remove the pan effect before this cell, or remove the slide", self.format));
         }
         Ok(())
+    }
+
+    /// Checks that `G` continues a slide in the same way as in IT.
+    pub fn check_target(&self, is_note: bool) -> Result<(), String> {
+        if is_note || !self.state.before.left_target {
+            return Ok(());
+        }
+        Err(format!("in {}, `G` after `E` or `F` moves the pitch back to the note, but in IT only if the slide did not end. Write the note again in this cell", self.format))
+    }
+
+    pub fn check_arpeggio(&self, is_note: bool) -> Result<(), String> {
+        if is_note || !self.state.before.slid {
+            return Ok(());
+        }
+        Err(format!("in {}, an arpeggio after a slide changes the pitch to the nearest semitone. Write a note before the arpeggio, or remove the slide", self.format))
+    }
+
+    pub fn check_retrigger(&self, is_note: bool, value: u8) -> Result<(), String> {
+        let ticks = value & 0xF;
+        if !is_note {
+            return Err(format!("in {}, a retrigger does not continue on the next row. Write `Q` only in a cell with a note", self.format));
+        }
+        if !matches!(value >> 4, 0 | 8) || ticks == 0 {
+            return Err(format!("the retrigger `Q{value:02X}` changes the volume, and {} has no exact equivalent. Use `Q0{ticks:X}`", self.format));
+        }
+        let has_envelope = self
+            .instrument()
+            .is_some_and(|i| i.volume_envelope.is_some() || i.pan_envelope.is_some());
+        if has_envelope {
+            return Err(format!("in {}, a retrigger starts the envelopes again. Use an instrument without envelopes, or remove the retrigger", self.format));
+        }
+        Ok(())
+    }
+
+    /// Checks the digit of `SB`, which starts a loop or goes back to its start.
+    pub fn loop_digit(&mut self, digit: u8) -> Result<u8, String> {
+        let has_start = std::mem::replace(&mut self.state.memory.has_loop_start, digit == 0);
+        if digit == 0 || has_start {
+            return Ok(digit);
+        }
+        Err(format!("in {}, a loop needs its own `SB0` in the same track of the pattern, before the `SB` with the number. Write `SB0` in a cell before this cell", self.format))
     }
 
     pub fn instrument(&self) -> Option<&'a Instrument> {

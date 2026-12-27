@@ -153,13 +153,17 @@ fn makes_a_module_for_each_format() {
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("formats");
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(directory.join("a.wav"), WAV).unwrap();
-    let cases: [(&str, &[u8]); 2] = [("s.it", b"IMPM"), ("s.xm", b"Extended Module: ")];
+    let cases: [(&str, &[u8]); 3] = [
+        ("s.it", b"IMPM"),
+        ("s.xm", b"Extended Module: "),
+        ("s.MOD", b"T\0\0\0"),
+    ];
     for (name, start) in cases {
         let format = Format::from_path(Path::new(name)).unwrap();
         let module = modc::compile_as(SONG, &directory, format, Differences::Allow).unwrap();
         assert!(module.starts_with(start), "{name}");
     }
-    assert_eq!(Format::from_path(Path::new("s.mod")), None);
+    assert_eq!(Format::from_path(Path::new("s.s3m")), None);
 }
 
 #[test]

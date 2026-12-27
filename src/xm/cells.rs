@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use super::FORMAT;
-use crate::channel::{recall, recall_digits, recall_vibrato, speeds, Channel};
+use crate::channel::{recall, recall_digits, recall_vibrato, speeds, Channel, State};
 use crate::effect::Effect;
 use crate::song::{self, Event, Level, Note, Sample, Song, Source};
 
@@ -115,7 +115,7 @@ impl From<(u8, u8)> for Translation {
 
 /// Translates the cells of one track of a pattern, in the order of the rows.
 pub struct Track<'a> {
-    pub channel: Channel<'a>,
+    channel: Channel<'a>,
     tunings: &'a [Tuning],
     /// The number of the sound in the module.
     number: u8,
@@ -138,10 +138,18 @@ impl<'a> Track<'a> {
         }
     }
 
-    /// Translates the next cell. The error gives the cause and the correction.
-    pub fn next(&mut self, row: usize, cell: &song::Cell) -> Result<Cell, String> {
+    /// Translates the next cell, and changes the state to the state after the cell. The error
+    /// gives the cause and the correction.
+    pub fn next(
+        &mut self,
+        state: &mut State,
+        row: usize,
+        cell: &song::Cell,
+    ) -> Result<Cell, String> {
+        self.channel.state = *state;
         let result = self.translate(row, cell);
         self.channel.play(cell);
+        *state = self.channel.state;
         result
     }
 
@@ -240,9 +248,7 @@ impl<'a> Track<'a> {
                 if !is_active {
                     return Ok(Translation::default());
                 }
-                if !is_note && self.channel.state.before.left_target {
-                    return Err("in XM, `G` after `E` or `F` moves the pitch back to the note, but in IT only if the slide did not end. Write the note again in this cell".to_string());
-                }
+                self.channel.check_target(is_note)?;
                 self.channel.state.memory.is_glide = true;
                 (GLIDE, value)
             }
@@ -255,9 +261,7 @@ impl<'a> Track<'a> {
             },
             'J' => {
                 let value = recall(&mut memory.arpeggio, effect)?;
-                if self.channel.state.before.slid && !is_note {
-                    return Err("in XM, an arpeggio after a slide changes the pitch to the nearest semitone. Write a note before the arpeggio, or remove the slide".to_string());
-                }
+                self.channel.check_arpeggio(is_note)?;
                 // An XM player plays the second distance first.
                 (ARPEGGIO, value.rotate_left(4))
             }
@@ -306,15 +310,7 @@ impl<'a> Track<'a> {
                     (PAN, low * 17)
                 }
                 0xB if low == 0 && row > 0 => return Err("in XM, the pattern after a loop also starts at the first row of the loop. Start the loop on the first row of a pattern".to_string()),
-                0xB if low == 0 => {
-                    memory.has_loop_start = true;
-                    (EXTENDED, 0x60)
-                }
-                0xB if !memory.has_loop_start => return Err("in XM, a loop needs an `SB0` in the same track, on the first row of the pattern, and a track can have only one loop. Write `SB0` on the first row, or write this loop in a different track".to_string()),
-                0xB => {
-                    memory.has_loop_start = false;
-                    (EXTENDED, 0x60 | low)
-                }
+                0xB => (EXTENDED, 0x60 | self.channel.loop_digit(low)?),
                 0xC => (EXTENDED, 0xC0 | low.max(1)),
                 0xD if event == Some(Event::Release) && has_volume => return Err("in XM, a delayed `==` does not delay the volume. Remove the volume or the delay".to_string()),
                 0xD => return self.delay(event, low.max(1)),
@@ -379,19 +375,7 @@ impl<'a> Track<'a> {
 
     fn retrigger(&self, is_note: bool, value: u8) -> Result<(u8, u8), String> {
         let ticks = value & 0xF;
-        if !is_note {
-            return Err("in XM, a retrigger does not continue on the next row. Write `Q` only in a cell with a note".to_string());
-        }
-        if !matches!(value >> 4, 0 | 8) || ticks == 0 {
-            return Err(format!("the retrigger `Q{value:02X}` changes the volume, and XM has no exact equivalent. Use `Q0{ticks:X}`"));
-        }
-        let has_envelope = self
-            .channel
-            .instrument()
-            .is_some_and(|i| i.volume_envelope.is_some() || i.pan_envelope.is_some());
-        if has_envelope {
-            return Err("in XM, a retrigger starts the envelopes again. Use an instrument without envelopes, or remove the retrigger".to_string());
-        }
+        self.channel.check_retrigger(is_note, value)?;
         Ok((EXTENDED, 0x90 | ticks))
     }
 
@@ -474,12 +458,13 @@ mod tests {
         let tunings = [tuning; 2];
         let voice = pattern_voices(&song.patterns[0]).next().unwrap();
         let rules = Rules::new(&song, is_strict);
+        let mut state = State::START;
         let mut track = Track::new(&song, voice.source, &tunings, 7, &rules);
         song.patterns[0].tracks[0]
             .cells
             .iter()
             .enumerate()
-            .map(|(row, cell)| track.next(row, cell))
+            .map(|(row, cell)| track.next(&mut state, row, cell))
             .collect()
     }
 
@@ -657,8 +642,8 @@ mod tests {
             ("s: x D-5/G40 E08 G08 .*28", "in XM, `G` after `E` or `F` moves the pitch back"),
             ("i: x ==:10/SD3 .*30", "in XM, a delayed `==` does not delay the volume"),
             ("i: x ==:10/SD7 .*30", "in XM, a delayed `==` does not delay the volume"),
-            ("s: x . SB1 .*29", "in XM, a loop needs an `SB0`"),
-            ("s: x/SB0 . SB1 . SB2 .*27", "in XM, a loop needs an `SB0`"),
+            ("s: x . SB1 .*29", "in XM, a loop needs its own `SB0`"),
+            ("s: x/SB0 . SB1 . SB2 .*27", "in XM, a loop needs its own `SB0`"),
             ("s: x E-5/G01 J47 .*29", "in XM, an arpeggio after a slide"),
             ("s: x/A20 .*31", "the limit of the speed in XM is 31, but the effect sets 32"),
             ("s: x/C40 .*31", "an effect in XM can go to the rows 0 to 63, but not to 64"),

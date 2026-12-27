@@ -7,14 +7,13 @@ mod cells;
 
 use cells::{Cell, Rules, Track, Tuning};
 
-use crate::channel::State;
-use crate::flow::{self, Step};
+use crate::flow;
 use crate::module::{
-    self, assign_channels, c5_speed, check_limit, loop_range, number_sounds, pattern_voices, text,
-    Problem, Refusal, Voice,
+    self, assign_channels, c5_speed, check_limit, loop_range, number_sounds, text, Problem,
+    Refusal, Voice,
 };
 use crate::parse::Places;
-use crate::song::{Envelope, Instrument, Level, NewNote, Note, Sample, Song, Source, Tone};
+use crate::song::{Envelope, Instrument, Level, Note, Sample, Song, Source};
 use crate::wav::Audio;
 
 const FORMAT: &str = "XM";
@@ -94,23 +93,26 @@ pub fn write(
         })
         .collect();
     let rules = Rules::new(song, is_strict);
-    let translation = Translation {
-        song,
-        places,
-        voices: &voices,
-        sounds: &sounds,
-        tunings: &tunings,
-        rules: &rules,
-        steps: &flow::steps(song),
-    };
+    let steps = flow::steps(song);
     let channels = channel_count(&voices);
     let mut patterns: Vec<Vec<Cell>> = song
         .patterns
         .iter()
         .map(|pattern| vec![Cell::default(); pattern.rows * channels])
         .collect();
-    for channel in 0..voices.len() {
-        problems.extend(translation.channel(channel, &mut patterns));
+    for (channel, &voice) in voices.iter().enumerate() {
+        let Some(sound) = sounds.iter().position(|sound| *sound == voice.source) else {
+            continue;
+        };
+        let mut track = Track::new(song, voice.source, &tunings, sound as u8 + 1, &rules);
+        problems.extend(flow::translate(
+            song,
+            places,
+            &steps,
+            voice,
+            |state, row, cell| track.next(state, row, cell),
+            |index, row, cell| patterns[index][row * channels + channel] = cell,
+        ));
     }
     for (pattern, places) in song.patterns.iter().zip(&places.cells) {
         problems.extend(flow::mixed_rows(FORMAT, pattern, &voices, places));
@@ -170,66 +172,6 @@ fn tuning(rate: u32) -> Tuning {
     Tuning {
         semitones,
         fine: ((sixteenths - semitones * 16) * 8) as i8,
-    }
-}
-
-struct Translation<'a> {
-    song: &'a Song,
-    places: &'a Places,
-    voices: &'a [Voice],
-    sounds: &'a [Source],
-    tunings: &'a [Tuning],
-    rules: &'a Rules,
-    steps: &'a [Step],
-}
-
-impl Translation<'_> {
-    /// Translates all cells of a channel, and gives the cells that XM cannot contain. `patterns`
-    /// has the cells of each pattern, row by row, with one cell for each channel.
-    fn channel(&self, channel: usize, patterns: &mut [Vec<Cell>]) -> Vec<Problem> {
-        let voice = self.voices[channel];
-        let Some(sound) = self.sounds.iter().position(|sound| *sound == voice.source) else {
-            return Vec::new();
-        };
-        let number = sound as u8 + 1;
-        let mut track = Track::new(self.song, voice.source, self.tunings, number, self.rules);
-        // The position of the track in each pattern.
-        let positions: Vec<Option<usize>> = self
-            .song
-            .patterns
-            .iter()
-            .map(|pattern| pattern_voices(pattern).position(|v| v == voice))
-            .collect();
-        let states = flow::row_states(self.song, self.steps, |step, state| {
-            let Some(position) = positions[step.pattern] else {
-                return state;
-            };
-            track.channel.state = state;
-            let cell = &self.song.patterns[step.pattern].tracks[position].cells[step.row];
-            // The next loop translates the cell again and reports its error.
-            let _ = track.next(step.row, cell);
-            track.channel.state
-        });
-
-        let mut problems = Vec::new();
-        for (index, pattern) in self.song.patterns.iter().enumerate() {
-            let Some(position) = positions[index] else {
-                continue;
-            };
-            track.channel.state = State::START;
-            for (row, cell) in pattern.tracks[position].cells.iter().enumerate() {
-                // A row that never plays comes after the previous row.
-                track.channel.state = states[index][row].unwrap_or(track.channel.state);
-                match track.next(row, cell) {
-                    Ok(cell) => patterns[index][row * channel_count(self.voices) + channel] = cell,
-                    Err(reason) => problems.push(Problem {
-                        at: self.places.cells[index][position][row],
-                        reason,
-                    }),
-                }
-            }
-        }
-        problems
     }
 }
 
@@ -298,28 +240,7 @@ fn sound(song: &Song, source: Source) -> (Sound, Vec<String>) {
 
 /// Finds the options of an instrument that XM does not have.
 fn missing_options(instrument: &Instrument) -> Vec<String> {
-    let mut reasons: Vec<String> = [
-        ("new-note", instrument.new_note != NewNote::Cut),
-        ("duplicate", instrument.duplicate_check.is_some()),
-        ("volume-swing", instrument.volume_swing > 0),
-        ("pan-swing", instrument.pan_swing != Level::MIN),
-        ("cutoff", instrument.cutoff.is_some()),
-        ("resonance", instrument.resonance.is_some()),
-        (
-            "pitch-envelope",
-            matches!(instrument.tone, Some(Tone::Pitch(_))),
-        ),
-        (
-            "filter-envelope",
-            matches!(instrument.tone, Some(Tone::Filter(_))),
-        ),
-    ]
-    .into_iter()
-    .filter(|(_, is_used)| *is_used)
-    .map(|(option, _)| {
-        format!("XM has no equivalent for the option `{option}`. Remove it, or write an IT module")
-    })
-    .collect();
+    let mut reasons = module::missing_options(FORMAT, instrument);
     if instrument.zones.len() > MAX_INSTRUMENT_SAMPLES {
         reasons.push(format!(
             "the instrument has {} samples, but the limit in XM is {MAX_INSTRUMENT_SAMPLES}",
@@ -883,7 +804,7 @@ mod tests {
                 "C-5 .*30 C02",
                 "SB0 . SB1 .*29",
                 "7:10: ",
-                "in XM, a loop needs an `SB0`",
+                "in XM, a loop needs its own `SB0`",
             ),
             (
                 "SB0 . SB1 .*29\ns: . . C00 .*29",
