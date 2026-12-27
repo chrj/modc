@@ -10,6 +10,9 @@ pub const MAX_ROWS: usize = 200;
 /// The smallest number of rows in an Impulse Tracker pattern.
 pub const MIN_ROWS: usize = 32;
 
+/// The largest number of channels in an Impulse Tracker module.
+pub const MAX_CHANNELS: u8 = 64;
+
 /// A note number. 0 is `C-0`, 60 is `C-5` (middle C) and 119 is `B-9`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Note(u8);
@@ -255,6 +258,10 @@ pub enum Source {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
     pub source: Source,
+    /// The number of the channel, from 1 to [`MAX_CHANNELS`]. Tracks with the same number share the
+    /// channel, and only one of them has a cell in a row. If there is no number, the writer selects
+    /// a channel.
+    pub channel: Option<u8>,
     /// One cell for each row of the pattern.
     pub cells: Vec<Cell>,
 }

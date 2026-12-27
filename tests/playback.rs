@@ -414,3 +414,45 @@ fn a_slide_in_a_mod_module_ends_at_the_same_pitch_as_in_an_it_module() {
         );
     }
 }
+
+#[test]
+#[ignore = "needs ffmpeg with libopenmpt"]
+fn a_track_stops_the_note_of_a_different_track_on_its_channel() {
+    let directory = directory("numbered");
+    // The options of the first instrument, the tracks, and the rows with sound.
+    let cases = [
+        // The second sound is silent after its first row.
+        (
+            "",
+            "a channel=3: C-5 .*31\nb channel=3: .*4 C-5/SC1 .*27",
+            4,
+        ),
+        (
+            "",
+            "a channel=3: C-5 .*31\nb channel=4: .*4 C-5/SC1 .*27",
+            32,
+        ),
+        (
+            "new-note=continue",
+            "a channel=3: C-5 .*31\nb channel=3: .*4 C-5/SC1 .*27",
+            32,
+        ),
+        ("", "a channel=3: C-5 .*31\nb channel=3: .*7 ^^ .*24", 7),
+        ("", "a channel=3: C-5 .*31\nb channel=3: .*7 :0 .*24", 7),
+        // The two tracks share the memory of the effects: 20 in each row.
+        (
+            "",
+            "a channel=3: C-5 D04 .*30\nb channel=3: .*2 D00*3 .*27",
+            4,
+        ),
+    ];
+    for (options, tracks, expected) in cases {
+        let song = song("", tracks).replace(
+            "pattern",
+            &format!("instrument a s {options}\ninstrument b s\npattern"),
+        );
+        let audio = play(&directory, &song);
+        let sounds = (0..32).filter(|&index| peak(row(&audio, index)) > 0.02);
+        assert_eq!(sounds.count(), expected, "{options} {tracks}");
+    }
+}

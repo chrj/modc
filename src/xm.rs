@@ -53,8 +53,12 @@ pub fn write(
     audio: &[Audio],
     is_strict: bool,
 ) -> Result<Vec<u8>, Refusal> {
+    let problems = module::numbered_tracks(FORMAT, song, places);
+    if !problems.is_empty() {
+        return Err(Refusal::Unsupported(problems));
+    }
     let voices = assign_channels(&song.patterns);
-    let sounds = all_sounds(song, &voices);
+    let sounds = all_sounds(song);
     check_limit(FORMAT, "channels", voices.len(), MAX_CHANNELS)?;
     check_limit(
         FORMAT,
@@ -101,10 +105,13 @@ pub fn write(
         .map(|pattern| vec![Cell::default(); pattern.rows * channels])
         .collect();
     for (channel, &voice) in voices.iter().enumerate() {
-        let Some(sound) = sounds.iter().position(|sound| *sound == voice.source) else {
+        let Voice::Automatic { source, .. } = voice else {
             continue;
         };
-        let mut track = Track::new(song, voice.source, &tunings, sound as u8 + 1, &rules);
+        let Some(sound) = sounds.iter().position(|sound| *sound == source) else {
+            continue;
+        };
+        let mut track = Track::new(song, source, &tunings, sound as u8 + 1, &rules);
         problems.extend(flow::translate(
             song,
             places,
@@ -141,8 +148,8 @@ pub fn differences(song: &Song, places: &Places) -> Vec<Problem> {
 }
 
 /// The instruments of the module. A plain sample is an instrument without envelopes.
-fn all_sounds(song: &Song, voices: &[Voice]) -> Vec<Source> {
-    let mut sounds = number_sounds(song, voices);
+fn all_sounds(song: &Song) -> Vec<Source> {
+    let mut sounds = number_sounds(song);
     // The other writer also keeps the samples that no track uses.
     for index in 0..song.samples.len() {
         let is_in_instrument = song

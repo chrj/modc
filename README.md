@@ -249,7 +249,25 @@ For the release, overlapping notes, the filter and recipes for sounds, refer to 
 
 ### Channels
 
-Each sample and each instrument has its own channel. If a pattern has two tracks with the same name, the second track gets a second channel. An `echo` also has its own channel. A track with `chords=channels` has one channel for each note of its largest chord. A song can have 64 channels.
+Without the option `channel`, modc selects the channels. Each sample and each instrument has its own channel. If a pattern has two tracks with the same name, the second track gets a second channel. An `echo` also has its own channel. A track with `chords=channels` has one channel for each note of its largest chord. A song can have 64 channels.
+
+A channel plays one note at a time, so a new note stops the previous note. To use this for different sounds, write `channel=number` after the names of their tracks:
+
+```text
+pattern verse rows=32 {
+  open channel=1:   [x... .... x... ....]*2
+  closed channel=1: [..x. x.x. ..x. x.x.]*2
+}
+```
+
+Here, each hit of the closed hi-hat stops the open hi-hat.
+
+- The number is from 1 to 64. The same number is the same channel in all patterns.
+- Two tracks on one channel cannot have a cell in the same row.
+- An effect, a volume or `^^` applies to the note that plays on the channel, also if a different track started it. The tracks also share the memory of the effects.
+- If an instrument has a `new-note` option other than `cut`, its note can continue after a note of a different track.
+- A track with `channel` cannot have the options `chords` and `echo`.
+- modc can write this option only to IT modules.
 
 ## Limits
 

@@ -8,8 +8,8 @@ use crate::chord::Chord;
 use crate::effect::Effect;
 use crate::song::{
     Cell, DuplicateAction, DuplicateCheck, Duplicates, Envelope, Event, Instrument, Level, Loop,
-    NewNote, Note, Pattern, Point, Sample, Song, Source, Span, Tone, Track, Zone, MAX_ROWS,
-    MIN_ROWS,
+    NewNote, Note, Pattern, Point, Sample, Song, Source, Span, Tone, Track, Zone, MAX_CHANNELS,
+    MAX_ROWS, MIN_ROWS,
 };
 
 const DEFAULT_ROWS: usize = 64;
@@ -222,6 +222,9 @@ struct OpenPhrase {
 
 struct OpenTrack {
     source: Source,
+    /// The name of the sound.
+    name: String,
+    channel: Option<u8>,
     at: Position,
     /// `None` if the track does not permit chords.
     chords: Option<ChordMode>,
@@ -298,6 +301,8 @@ pub struct Places {
     pub instruments: Vec<Position>,
     /// The declaration of each pattern.
     pub patterns: Vec<Position>,
+    /// The start of each track, with the indexes of its pattern and its track.
+    pub tracks: Vec<Vec<Position>>,
     /// Each cell, with the indexes of its pattern, its track and its row. An empty row that is
     /// not in the source text has the default position.
     pub cells: Vec<Vec<Vec<Position>>>,
@@ -833,10 +838,17 @@ impl Parser {
     }
 
     fn open_track(&mut self, first: Word, header: Header) -> Current {
-        let Header { name, chords, echo } = header;
+        let Header {
+            name,
+            channel,
+            chords,
+            echo,
+        } = header;
         if let Some(source) = self.source(name) {
             return Current::Track(OpenTrack {
                 source,
+                name: name.to_string(),
+                channel,
                 at: first.at,
                 chords,
                 stop: self.stop_event(source),
@@ -880,6 +892,7 @@ impl Parser {
         let result = match std::mem::replace(&mut open.current, Current::None) {
             Current::Track(track) => open
                 .check_rows(track.at, &track.steps)
+                .and_then(|()| open.check_channel(&track))
                 .map(|()| open.tracks.push(track)),
             Current::Unknown { at, rows } => open.check_rows(at, &rows),
             Current::None | Current::Skip => Ok(()),
@@ -983,9 +996,10 @@ impl Parser {
             instruments: self.instrument_places,
             samples: self.sample_places,
             patterns: self.patterns.iter().map(|pattern| pattern.at).collect(),
+            tracks: Vec::new(),
             cells: Vec::new(),
         };
-        let (patterns, cells) = divide_tracks(self.patterns);
+        let (patterns, places) = divide_tracks(self.patterns, places);
         let song = Song {
             title,
             tempo,
@@ -995,11 +1009,37 @@ impl Parser {
             patterns,
             order: self.order,
         };
-        Ok((song, Places { cells, ..places }))
+        Ok((song, places))
     }
 }
 
 impl OpenPattern {
+    /// Checks that a channel has only one cell in each row.
+    fn check_channel(&self, track: &OpenTrack) -> Result<(), Error> {
+        let Some(number) = track.channel else {
+            return Ok(());
+        };
+        let others = self.tracks.iter().filter(|t| t.channel == track.channel);
+        let others: Vec<&OpenTrack> = others.collect();
+        for (row, step) in track.steps.items.iter().enumerate() {
+            // If the first line of the pattern has an error, the tracks can have different lengths.
+            let is_used = |other: &OpenTrack| {
+                let step = other.steps.items.get(row);
+                step.is_some_and(|step| step.cell != Cell::default())
+            };
+            let Some(other) = others.iter().find(|other| is_used(other)) else {
+                continue;
+            };
+            if step.cell != Cell::default() {
+                return Err(step.at.error(format!(
+                    "the track `{}` already has a cell in this row on channel {number}. Move one of the cells to a different row, or use a different channel",
+                    other.name
+                )));
+            }
+        }
+        Ok(())
+    }
+
     fn check_rows<T: Clone>(&self, at: Position, rows: &Rows<T>) -> Result<(), Error> {
         rows.check_groups()?;
         if self.bad_header || rows.items.len() == self.rows {
@@ -1141,6 +1181,7 @@ fn check_chord(
 /// The start of a track: `lead chords=channels echo=3,20:`.
 struct Header<'a> {
     name: &'a str,
+    channel: Option<u8>,
     chords: Option<ChordMode>,
     echo: Option<Echo>,
 }
@@ -1154,6 +1195,7 @@ fn split_header<'a, 'b>(
 ) -> Result<(Option<Header<'a>>, &'b [Word<'a>]), Error> {
     let mut header = Header {
         name: first.text,
+        channel: None,
         chords: None,
         echo: None,
     };
@@ -1185,6 +1227,10 @@ fn split_header<'a, 'b>(
         let end = value.strip_suffix(':');
         let value = end.unwrap_or(value);
         let again = match option {
+            "channel" => header
+                .channel
+                .replace(word.number(value, 1, MAX_CHANNELS)?)
+                .is_some(),
             "chords" => header
                 .chords
                 .replace(parse_chord_mode(*word, value)?)
@@ -1195,7 +1241,7 @@ fn split_header<'a, 'b>(
                 .is_some(),
             other => {
                 return Err(word.error(format!(
-                    "unknown track option `{other}`. Use `chords` or `echo`"
+                    "unknown track option `{other}`. Use `channel`, `chords` or `echo`"
                 )))
             }
         };
@@ -1203,6 +1249,11 @@ fn split_header<'a, 'b>(
             return Err(word.error(format!(
                 "the track already has the option `{option}`. Remove one of them"
             )));
+        }
+        if header.channel.is_some() && (header.chords.is_some() || header.echo.is_some()) {
+            return Err(word.error(
+                "a track with the option `channel` cannot have the options `chords` and `echo`. Remove `channel`, or write the notes in the cells",
+            ));
         }
         if end.is_some() {
             let cells = &rest[index + 1..];
@@ -1325,8 +1376,8 @@ fn play_arpeggios(steps: &[Step]) -> Vec<Cell> {
 /// If a track has `chords=channels`, it has the same number of channels in each pattern. Thus a
 /// small chord can stop the notes of a large chord in the previous pattern.
 ///
-/// The second result is the position of each cell, with the same indexes as the patterns.
-fn divide_tracks(patterns: Vec<OpenPattern>) -> (Vec<Pattern>, Vec<Vec<Vec<Position>>>) {
+/// The second result is `places` with the position of each track and each cell.
+fn divide_tracks(patterns: Vec<OpenPattern>, mut places: Places) -> (Vec<Pattern>, Places) {
     let channels = |source: Source, copy: usize| {
         patterns
             .iter()
@@ -1334,7 +1385,7 @@ fn divide_tracks(patterns: Vec<OpenPattern>) -> (Vec<Pattern>, Vec<Vec<Vec<Posit
                 pattern
                     .tracks
                     .iter()
-                    .filter(|t| t.source == source)
+                    .filter(|t| t.source == source && t.channel.is_none())
                     .nth(copy)
             })
             .filter(|track| track.chords == Some(ChordMode::Channels))
@@ -1344,36 +1395,44 @@ fn divide_tracks(patterns: Vec<OpenPattern>) -> (Vec<Pattern>, Vec<Vec<Vec<Posit
             .max()
             .unwrap_or(1)
     };
-    patterns
-        .iter()
-        .map(|pattern| {
-            let (mut tracks, mut places) = (Vec::new(), Vec::new());
-            for (index, track) in pattern.tracks.iter().enumerate() {
-                let source = track.source;
-                let earlier = &pattern.tracks[..index];
-                let copy = earlier.iter().filter(|t| t.source == source).count();
-                let echo = track.echo.map(|echo| echo_steps(&track.steps.items, echo));
-                for steps in std::iter::once(&track.steps.items).chain(&echo) {
-                    let cells = match track.chords {
-                        Some(ChordMode::Channels) => {
-                            divide_chords(steps, track.stop, channels(source, copy))
-                        }
-                        Some(ChordMode::Arpeggio) => vec![play_arpeggios(steps)],
-                        None => vec![steps.iter().map(|step| step.cell).collect()],
-                    };
-                    let at: Vec<Position> = steps.iter().map(|step| step.at).collect();
-                    places.extend(std::iter::repeat_n(at, cells.len()));
-                    tracks.extend(cells.into_iter().map(|cells| Track { source, cells }));
-                }
+    let mut out = Vec::new();
+    for pattern in &patterns {
+        let (mut tracks, mut track_places, mut cell_places) = (Vec::new(), Vec::new(), Vec::new());
+        for (index, track) in pattern.tracks.iter().enumerate() {
+            let source = track.source;
+            let earlier = &pattern.tracks[..index];
+            let copy = earlier
+                .iter()
+                .filter(|t| t.source == source && t.channel.is_none())
+                .count();
+            let echo = track.echo.map(|echo| echo_steps(&track.steps.items, echo));
+            for steps in std::iter::once(&track.steps.items).chain(&echo) {
+                let cells = match track.chords {
+                    Some(ChordMode::Channels) => {
+                        divide_chords(steps, track.stop, channels(source, copy))
+                    }
+                    Some(ChordMode::Arpeggio) => vec![play_arpeggios(steps)],
+                    None => vec![steps.iter().map(|step| step.cell).collect()],
+                };
+                let at: Vec<Position> = steps.iter().map(|step| step.at).collect();
+                track_places.extend(std::iter::repeat_n(track.at, cells.len()));
+                cell_places.extend(std::iter::repeat_n(at, cells.len()));
+                tracks.extend(cells.into_iter().map(|cells| Track {
+                    source,
+                    channel: track.channel,
+                    cells,
+                }));
             }
-            let pattern = Pattern {
-                name: pattern.name.clone(),
-                rows: pattern.rows,
-                tracks,
-            };
-            (pattern, places)
-        })
-        .unzip()
+        }
+        out.push(Pattern {
+            name: pattern.name.clone(),
+            rows: pattern.rows,
+            tracks,
+        });
+        places.tracks.push(track_places);
+        places.cells.push(cell_places);
+    }
+    (out, places)
 }
 
 /// Makes the cells of each channel. `stop` ends the previous note of a channel if the new chord
@@ -2680,6 +2739,72 @@ mod tests {
         for (header, expected) in cases {
             let error = with_phrases("", header, "x .*31").unwrap_err();
             assert!(error.starts_with(expected), "{header}: {error}");
+        }
+    }
+
+    /// Parses tracks that start in line 5. `s` is a sample and `i` is an instrument.
+    fn numbered(tracks: &str) -> Result<Vec<(Option<u8>, Source)>, String> {
+        parse(&format!(
+            "song \"T\"\nsample s \"s.wav\"\ninstrument i s\npattern p rows=32 {{\n{tracks}\n}}\norder p"
+        ))
+        .map(|song| {
+            let tracks = song.patterns[0].tracks.iter();
+            tracks.map(|track| (track.channel, track.source)).collect()
+        })
+        .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn puts_tracks_with_different_sounds_on_one_channel() {
+        let tracks = "s channel=3: x . . ^^ .*28\ni channel=3: . x == . .*28\ns channel=64: x .*31\ns: x .*31";
+        assert_eq!(
+            numbered(tracks).unwrap(),
+            [
+                (Some(3), Source::Sample(0)),
+                (Some(3), Source::Instrument(0)),
+                (Some(64), Source::Sample(0)),
+                (None, Source::Sample(0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn checks_a_channel_in_a_pattern_with_an_incorrect_first_line() {
+        let source = "song \"T\"\nsample s \"s\"\npattern p rows=1 {\ns channel=1: x .\ns channel=1: . . x\n}\norder p";
+        assert_errors(source, &["3:11: `1` is not a whole number"]);
+    }
+
+    #[test]
+    fn reports_channel_errors() {
+        let cases = [
+            (
+                "s channel=0: .*32",
+                "5:3: `0` is not a whole number from 1 to 64",
+            ),
+            (
+                "s channel=65: .*32",
+                "5:3: `65` is not a whole number from 1 to 64",
+            ),
+            (
+                "s channel=1 channel=2: .*32",
+                "5:13: the track already has the option `channel`",
+            ),
+            (
+                "s channel=1 echo=3,14: .*32",
+                "5:13: a track with the option `channel` cannot have",
+            ),
+            (
+                "i chords=arpeggio channel=1: .*32",
+                "5:19: a track with the option `channel` cannot have",
+            ),
+            (
+                "s channel=2: . x .*30\ni channel=2: x D04 .*30",
+                "6:16: the track `s` already has a cell in this row on channel 2",
+            ),
+        ];
+        for (tracks, expected) in cases {
+            let error = numbered(tracks).unwrap_err();
+            assert!(error.starts_with(expected), "{tracks}: {error}");
         }
     }
 

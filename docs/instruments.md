@@ -152,7 +152,7 @@ instrument pluck wave new-note=continue duplicate=note duplicate-action=fade
 - `new-note` applies to the previous note, and `duplicate-action` applies to all duplicates. If the previous note is a duplicate, the two actions apply.
 - With `new-note=cut`, the previous note stops, so `duplicate` usually has no result.
 - `duplicate-action` without `duplicate` is an error.
-- Each instrument has its own channels, so the check does not find the notes of a different instrument.
+- The check does not find the notes of a different instrument, also if the two tracks have the same [`channel`](../README.md#channels).
 
 ## Random changes
 
