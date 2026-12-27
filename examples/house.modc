@@ -4,8 +4,8 @@ song "Four on the Pasture" tempo=124 speed=6
 sample cowbell "samples/cowbell.wav"   volume=56 root=C-6 pan=42
 sample kick    "samples/club-kick.wav" volume=62
 sample clap    "samples/clap.wav"      volume=42
-sample open    "samples/open-hat.wav"  volume=34 pan=36
-sample hat     "samples/hat.wav"       volume=34 pan=44
+sample ring    "samples/open-hat.wav"  pan=36
+sample short   "samples/hat.wav"       pan=44
 sample shaker  "samples/shaker.wav"    volume=26 pan=20
 sample keys    "samples/piano.wav"     volume=26 pan=26
 sample drawbar "samples/organ.wav"     volume=46 loop=all
@@ -16,6 +16,9 @@ sample wide    "samples/strings.wav"   volume=20 loop=16856..33712
 
 // An organ bass, and strings that open slowly.
 instrument bass drawbar volume-envelope=0:64,10:44,24:0 cutoff=78 resonance=40
+// The player changes the volume and the pan of each hit by a random quantity.
+instrument open ring volume=30 volume-swing=20
+instrument hat short volume=24 volume-swing=35 pan-swing=6
 instrument strings wide volume-envelope=0:0,24:64:sustain,80:0 filter-envelope=0:24,380:64 cutoff=100 resonance=30 fade=20 new-note=release
 
 // Fm7, Cm7, C#maj7, D#
@@ -38,17 +41,6 @@ phrase shake {
   x:16 x:9/delay(1) x:26 x:12/delay(1)
 }
 
-// The volume is different for each hit, and the swing is in the late hits.
-phrase hats {
-  x:18 . . x:14/delay(2) | x:22 . . . | x:16 x:8/delay(2) . . | x:24 . . x:18/delay(2)
-  x:18 . . . | x:22 . . x:12/delay(2) | x:16 . . x:20/delay(2) | x:24 x:10/delay(2) . x:14/delay(2)
-}
-
-phrase opens {
-  . . x:34 . | . . x:27 . | . . x:31 . | . . x:22 .
-  . . x:34 . | . . x:25/delay(1) . | . . x:30 . | . . x:36 x:14/delay(2)
-}
-
 // The volume of the strings decreases at each kick and then increases again.
 phrase duck {
   channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64)
@@ -63,7 +55,7 @@ pattern intro {
   kick:    [x...]*16
   shaker:  shake*16
   cowbell: .*32 [x:30 . . x:24 . . x:30 . | . . x:24 . x:34 . . .] [x:40 . . x:32 . . x:42 . | . . x:34 . x:48 . . .]
-  open:    .*32 [..o.]*8
+  open channel=1: .*32 [..o.]*8
   swell:   .*52 x .*11
 }
 
@@ -84,8 +76,9 @@ pattern groove {
   crash:   x .*63
   kick:    [x...]*15 x..x
   clap:    [.... x...]*8
-  open:    opens*2
-  hat:     hats*2
+  // The two hats use one channel, so a closed hit stops the open hat.
+  open channel=1: [..x.]*16
+  hat channel=1:  [o . . x/delay(2)]*16
   shaker:  shake*16
   cowbell: [x..x ..x. ..x. x...]*3 | x..x ..x. x.x. xx.x
   bass:    low
@@ -99,8 +92,9 @@ pattern chorus {
   crash:   x .*63
   kick:    [x...]*16
   clap:    [.... x...]*7 .... x:42 . x:22 x:32
-  open:    opens*2
-  hat:     hats*2
+  // The two hats use one channel, so a closed hit stops the open hat.
+  open channel=1: [..x.]*16
+  hat channel=1:  [o . . x/delay(2)]*16
   shaker:  shake*16
   cowbell: hook
   bass:    low
