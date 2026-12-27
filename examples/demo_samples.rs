@@ -247,13 +247,18 @@ fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         .map(|(n, level)| level * (TAU * n * phase).sin())
         .sum()
     });
-    let reed = cycle(|phase| {
+    let reed_wave = |phase| {
         harmonics(
             phase,
             20,
             |n| if n % 2.0 == 1.0 { 1.0 } else { 0.5 } / n.powf(0.8),
         )
-    });
+    };
+    let reed = cycle(reed_wave);
+    // 201 cycles in the time of 200. With `reed`, it makes a wide sound.
+    let reed_wide: Vec<f64> = (0..2 * SOLO_LOOP)
+        .map(|frame| reed_wave(frame as f64 / (2 * SOLO_LOOP) as f64 * 201.0))
+        .collect();
     let flute = cycle(|phase| harmonics(phase, 4, |n| [1.0, 0.35, 0.12, 0.04][n as usize - 1]));
     let sub = cycle(|phase| harmonics(phase, 4, |n| [1.0, 0.45, 0.2, 0.08][n as usize - 1]));
     // The waves make 99, 100 and 101 cycles in the loop, so the loop has no click.
@@ -275,6 +280,7 @@ fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
             ("upright", scale(&upright, 0.9)),
             ("organ", scale(&organ, 0.7)),
             ("reed", scale(&reed, 0.7)),
+            ("reed-wide", scale(&reed_wide, 0.7)),
             ("flute", scale(&flute, 0.7)),
             ("sub", scale(&sub, 0.8)),
             ("strings", scale(&strings, 0.7)),

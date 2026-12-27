@@ -15,6 +15,8 @@ sample drawbar "samples/organ.wav"        volume=40 loop=all
 sample crash   "samples/crash.wav"        volume=30 pan=24
 sample swell   "samples/swell.wav"        volume=36
 sample reed    "samples/reed.wav"         volume=24 loop=all
+sample reeda   "samples/reed.wav"         volume=19 loop=all pan=8
+sample reedb   "samples/reed-wide.wav"    volume=19 loop=all pan=56
 sample wide    "samples/strings.wav"      volume=22 loop=16856..33712
 sample ding    "samples/bell.wav"         volume=48
 
@@ -23,6 +25,8 @@ instrument strings wide volume=46 volume-envelope=0:0,20:64:sustain,60:0 cutoff=
 
 // A smooth tune above the staccato of the cowbell.
 instrument lead reed volume-envelope=0:20,8:64:sustain,40:0 cutoff=92 fade=30 new-note=release
+instrument west reeda volume-envelope=0:20,8:64:sustain,40:0 cutoff=92 fade=30 new-note=release
+instrument east reedb volume-envelope=0:20,8:64:sustain,40:0 cutoff=92 fade=30 new-note=release
 // This instrument has no cutoff, so the `cutoff` effects of the bridge open the filter.
 instrument arp wide volume=52 volume-envelope=0:64,10:30,24:0 resonance=50
 
@@ -38,6 +42,13 @@ phrase line {
   D-3 . D-4 . | D-3 . D-4 . | G-2 . G-3 . | A-2 . A-3 .
   F-2 . F-3 . | F-2 . F-3 . | G-2 . G-3 . | G-2 . G-3 .
   A-2 . A-3 . | A-2 . A-3 . | A-2 . A-3 . | D-3 . D-4 .
+}
+
+phrase smooth {
+  A-5 .*5 H64 H00 | G-5/glide(16) G00 . . H64 H00 H00 H00
+  A-5/glide(16) G00 .*6 | D-6/glide(16) G00 G00 . C#6/glide(16) G00 . .
+  C-6/glide(16) G00 .*4 H64 H00 | D-6/glide(16) G00 . . A#5/glide(16) G00 G00 .
+  A-5/glide(16) G00 . . C#6/glide(16) G00 . . | D-6/glide(16) G00 . H64 H00 H00 == .
 }
 
 // The first kernels are slow, and then the pan is full of them.
@@ -87,10 +98,7 @@ pattern chorus {
   open:  [..x.]*16
   bass:  line
   strings chords=channels: == .*63
-  lead:  A-5 .*5 H64 H00 | G-5/glide(16) G00 . . H64 H00 H00 H00
-         A-5/glide(16) G00 .*6 | D-6/glide(16) G00 G00 . C#6/glide(16) G00 . .
-         C-6/glide(16) G00 .*4 H64 H00 | D-6/glide(16) G00 . . A#5/glide(16) G00 G00 .
-         A-5/glide(16) G00 . . C#6/glide(16) G00 . . | D-6/glide(16) G00 . H64 H00 H00 == .
+  lead:  smooth
 }
 
 pattern last {
@@ -105,10 +113,9 @@ pattern last {
   open:  [..x.]*16
   bass:  line
   strings chords=channels: == .*63
-  lead:  A-5 .*5 H64 H00 | G-5/glide(16) G00 . . H64 H00 H00 H00
-         A-5/glide(16) G00 .*6 | D-6/glide(16) G00 G00 . C#6/glide(16) G00 . .
-         C-6/glide(16) G00 .*4 H64 H00 | D-6/glide(16) G00 . . A#5/glide(16) G00 G00 .
-         A-5/glide(16) G00 . . C#6/glide(16) G00 . . | D-6/glide(16) G00 . H64 H00 H00 == .
+  // The two sides have a small difference in pitch, so the tune sounds wide.
+  west:  smooth
+  east:  smooth
 }
 
 // Half time, with long chords. The filter opens, and then the fast part starts again.
