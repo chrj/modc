@@ -47,6 +47,7 @@ fn main() -> std::io::Result<()> {
     write_cowbells(&directory, &noise)?;
     write_percussion(&directory, &noise)?;
     write_keys(&directory, &noise)?;
+    write_transitions(&directory, &noise)?;
     println!("{}", directory.display());
     Ok(())
 }
@@ -187,9 +188,9 @@ fn write_percussion(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
             ("conga", scale(&conga, 0.8)),
             ("conga-slap", scale(&slap, 0.8)),
             ("clave", scale(&clave, 0.7)),
-            ("rim", scale(&rim, 0.7)),
+            ("rim", scale(&room(&rim), 0.7)),
             ("shaker", scale(&high_pass(&shaker, 5000.0), 0.6)),
-            ("clap", scale(&clap, 0.8)),
+            ("clap", scale(&room(&clap), 0.8)),
             ("open-hat", scale(&high_pass(&open_hat, 7000.0), 0.6)),
             ("club-kick", scale(&club_kick, 0.95)),
             ("boom", scale(&boom, 0.9)),
@@ -213,6 +214,14 @@ fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         (string(t, MIDDLE_C, 2.4) + 0.6 * string(t, MIDDLE_C * 1.002, 2.8))
             * ((1.6 - t) * 20.0).min(1.0)
             + 0.15 * hiss(noise, t) * (-t * 150.0).exp()
+    });
+    // One sine wave changes the phase of the other, and the sound becomes softer.
+    let electric = render(1.6, |t| {
+        let phase = TAU * MIDDLE_C * t;
+        let hammer = 0.25 * (-t * 30.0).exp() * (phase * 14.0).sin();
+        (phase + 1.4 * (-t * 4.0).exp() * phase.sin() + hammer).sin()
+            * (-t * 2.2).exp()
+            * ((1.6 - t) * 20.0).min(1.0)
     });
     let upright = render(1.0, |t| {
         (string(t, MIDDLE_C / 4.0, 3.0) + 0.1 * hiss(noise, t) * (-t * 120.0).exp())
@@ -255,6 +264,7 @@ fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         directory,
         [
             ("piano", scale(&piano, 0.8)),
+            ("electric", scale(&electric, 0.8)),
             ("upright", scale(&upright, 0.9)),
             ("organ", scale(&organ, 0.7)),
             ("reed", scale(&reed, 0.7)),
@@ -263,6 +273,59 @@ fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
             ("strings", scale(&strings, 0.7)),
         ],
     )
+}
+
+/// Makes the sounds between two parts of a song, and the noise of a record.
+fn write_transitions(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
+    const SWELL: f64 = 1.5;
+    let cymbal = |t: f64, decay: f64| {
+        let ring: f64 = [3217.0, 4129.0, 5381.0, 6733.0, 8467.0]
+            .iter()
+            .map(|frequency| (TAU * frequency * t).sin())
+            .sum();
+        (hiss(noise, t) + 0.12 * ring) * (-t * decay).exp()
+    };
+    let crash = render(1.8, |t| cymbal(t, 2.6) * ((1.8 - t) * 5.0).min(1.0));
+    // A cymbal that plays backward.
+    let swell = render(SWELL, |t| cymbal(SWELL - t, 3.0) * (t * 5.0).min(1.0));
+    // A small part of the noise values makes a click. The other values are quiet.
+    let clicks: Vec<f64> = noise
+        .iter()
+        .map(|v| {
+            if v.abs() > 0.9997 {
+                v.signum()
+            } else {
+                0.012 * v
+            }
+        })
+        .collect();
+    let crackle = low_pass(&clicks, 0.8, |_| 5000.0);
+    write_all(
+        directory,
+        [
+            ("crash", scale(&high_pass(&crash, 3000.0), 0.6)),
+            ("swell", scale(&high_pass(&swell, 2500.0), 0.6)),
+            ("crackle", scale(&crackle, 0.5)),
+        ],
+    )
+}
+
+/// Adds the echoes of a small room.
+fn room(frames: &[f64]) -> Vec<f64> {
+    let tail = seconds(0.3);
+    let mut out = frames.to_vec();
+    out.resize(frames.len() + tail, 0.0);
+    // The delays have no common factor, so the echoes do not make a tone.
+    for (delay, level) in [(1117, 0.35), (1361, 0.3), (1777, 0.25), (2393, 0.2)] {
+        for frame in delay..out.len() {
+            out[frame] += level * 0.5 * out[frame - delay];
+        }
+    }
+    let length = out.len();
+    out.iter()
+        .enumerate()
+        .map(|(frame, v)| v * ((length - frame) as f64 / tail as f64).min(1.0))
+        .collect()
 }
 
 fn write_all<const N: usize>(
