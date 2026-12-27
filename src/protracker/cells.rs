@@ -138,7 +138,7 @@ impl<'a> Track<'a> {
 
     fn translate(&mut self, cell: &song::Cell) -> Result<Cell, String> {
         if matches!(cell.event, Some(Event::Play(_))) {
-            self.channel.state.memory.bend = Some(0);
+            self.channel.state.before.bend = Some(0);
         }
         // The memory changes also if the cell has an error.
         let effect = cell
@@ -165,7 +165,8 @@ impl<'a> Track<'a> {
             None => {}
         }
         let effect = effect?;
-        if let (Some(source), Some(_), true) = (cell.effect, effect, self.is_strict) {
+        // An effect without a result is also an error, because the warning includes it.
+        if let (Some(source), true) = (cell.effect, self.is_strict) {
             if let Some(difference) = difference(source) {
                 return Err(format!(
                     "in MOD, {difference}. Remove the effect, or compile without `--strict`"
@@ -266,7 +267,7 @@ impl<'a> Track<'a> {
                 let amount = self.glide_step(cell, value)?;
                 self.channel.state.memory.is_glide = true;
                 // The slide usually ends at the note.
-                self.channel.state.memory.bend = Some(0);
+                self.channel.state.before.bend = Some(0);
                 (GLIDE, step(effect, amount, 255)?)
             }
             'H' | 'U' => {
@@ -324,8 +325,20 @@ impl<'a> Track<'a> {
                 0xC if is_cut => return Ok(None),
                 0xC => (EXTENDED, 0xC0 | low.max(1)),
                 0xD if is_note && self.channel.state.before.has_new_volume => return Err("in MOD, a delayed note sets the volume of the previous note on the first tick, so a note that was cut or changed is audible again. Remove the delay, or do not change the volume of the previous note".to_string()),
-                0xD if is_note && low.max(1) >= self.channel.min_ticks() => return Err(format!("in MOD, a note plays also if its row ends before the delay. The shortest row of the song has {} ticks. Use a smaller delay", self.channel.min_ticks())),
-                0xD if is_note => (EXTENDED, 0xD0 | low.max(1)),
+                0xD if is_note => {
+                    let min_ticks = self.channel.min_ticks();
+                    let volume = match cell.event {
+                        Some(Event::Play(note)) => self.sample(note)?.1.volume,
+                        _ => Level::MIN,
+                    };
+                    if self.channel.has_other_volume(volume) {
+                        return Err("in MOD, a delayed note sets the volume of the previous note on the first tick, but the samples of the two notes have different volumes. Remove the delay, or use the same `volume` for the two samples".to_string());
+                    }
+                    if low.max(1) >= min_ticks {
+                        return Err(format!("in MOD, a note plays also if its row ends before the delay. The shortest row of the song has {min_ticks} ticks. Use a smaller delay"));
+                    }
+                    (EXTENDED, 0xD0 | low.max(1))
+                }
                 0xD if is_cut => (EXTENDED, 0xC0 | low.max(1)),
                 0xD => return Err(
                     "in MOD, a delay without a note starts the last note again. Remove the delay"
@@ -402,7 +415,7 @@ impl<'a> Track<'a> {
         let period = self.exact_period(self.note(cell)?);
         let bend = match cell.event {
             Some(Event::Play(_)) => Some(0),
-            _ => self.channel.state.memory.bend,
+            _ => self.channel.state.before.bend,
         };
         // A slide has no change on the first tick.
         let ticks = if is_fine {
@@ -411,7 +424,7 @@ impl<'a> Track<'a> {
             self.channel.ticks().map(|ticks| i32::from(ticks) - 1)
         };
         let known = bend.zip(ticks).filter(|&(_, ticks)| ticks > 0);
-        self.channel.state.memory.bend = known.map(|(bend, ticks)| bend + change * ticks);
+        self.channel.state.before.bend = known.map(|(bend, ticks)| bend + change * ticks);
         let bent = |bend: i32| period * (f64::from(-bend) / (12.0 * 64.0)).exp2();
         let Some((bend, ticks)) = known else {
             return Ok((bent(0) - bent(change)).abs());
@@ -707,6 +720,8 @@ mod tests {
             ("s: x :9/SD2 .*62", "in MOD, a delay without a note"),
             ("s: x ^^ x/SD2 .*61", "in MOD, a delayed note sets the volume of the previous note"),
             ("s: x/D02 x/SD2 .*62", "in MOD, a delayed note sets the volume of the previous note"),
+            // The two samples have different volumes.
+            ("i: C-4 C-5/SD3 .*62", "in MOD, a delayed note sets the volume of the previous note"),
             ("s: x/SD6 .*63", "in MOD, a note plays also if its row ends before the delay"),
             ("s: x/SD3 A03 .*62", "in MOD, a note plays also if its row ends before the delay"),
             ("s: x . SB1 .*61", "in MOD, a loop needs its own `SB0`"),
@@ -730,6 +745,16 @@ mod tests {
             ),
             ("s: x/H84 .*63", "in MOD, the vibrato is slower"),
             ("s: x/R84 .*63", "in MOD, the tremolo is slower"),
+            // The warning also includes an effect that has no result.
+            (
+                "s: E04 .*63",
+                "in MOD, a slide does not have the same speed",
+            ),
+            (
+                "s: x ^^ E-5/G08 .*61",
+                "in MOD, a slide does not have the same speed",
+            ),
+            ("s: x ^^/H84 .*62", "in MOD, the vibrato is slower"),
         ];
         for (track, expected) in cases {
             assert!(translate(track, false).is_ok(), "{track}");

@@ -324,6 +324,8 @@ fn xm_and_mod_modules_play_the_same_as_an_it_module() {
         "s: x x/SD2 ^^/SD3 x/SC0 x/J47 J00 J37 .*57",
         "s: x/SE2 ^^ x/A03 . x/T96 .*59",
         "s: x ^^ x:20 ^^ .*60\ns: SB0 . SB1 . SB0 . . SB2 .*56",
+        "s: :10 .*2 ^^ SB0 C-5 . SB2 .*56",
+        "s: C-5 SB0 E-5 . G-5 . SB1 .*57\ns: . . SB0 . SB2 .*59",
         "e: x .*5 x/Q03 .*5 x/O04 .*51",
         // Jumps
         "s: C-5 C00 ^^ .*61\n}\npattern q rows=64 {\ns: .*6 :20 .*57",
@@ -356,8 +358,13 @@ fn assert_same_audio(directory: &Path, song: &str, format: Format) {
         it.len(),
         other.len()
     );
-    // The two formats have a different total volume.
-    let scale = peak(&it[..TICK]) / peak(&other[..TICK]);
+    // The two formats have a different total volume. The start of a tick can contain a click.
+    let loudest = |audio| {
+        ticks(audio)
+            .map(|tick| peak(&tick[TICK / 4..]))
+            .fold(0.0, f64::max)
+    };
+    let scale = loudest(&it) / loudest(&other);
     for (tick, (it, other)) in ticks(&it).zip(ticks(&other)).enumerate() {
         // The start of a tick can contain the end of the previous tick.
         let (it, other) = (&it[TICK / 4..], &other[TICK / 4..]);
@@ -387,9 +394,17 @@ fn a_slide_in_a_mod_module_ends_at_the_same_pitch_as_in_an_it_module() {
         ("s: C-6/E10 E00*2 F10 .*60", 5),
         ("s: C-5 G-5/G08 G00*4 .*58", 8),
         ("s: C-6 C-5/G10 G00*2 L01*6 .*54", 11),
+        // The slide continues in the next pattern.
+        (
+            "s: C-5 E08 E00*2 .*60\n}\npattern q rows=64 {\ns: E08 .*63",
+            66,
+        ),
     ];
     for (track, last) in cases {
-        let song = song("", track).replace("rows=32", "rows=64");
+        let mut song = song("", track).replace("rows=32", "rows=64");
+        if track.contains("pattern q") {
+            song.push_str(" q");
+        }
         let [it, other] = [Format::It, Format::Mod]
             .map(|format| frequency(row(&play_as(&directory, &song, format), last)));
         // 2% is 1/3 semitone.

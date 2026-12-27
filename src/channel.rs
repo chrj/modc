@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use crate::check::becomes_silent;
 use crate::effect::Effect;
-use crate::song::{self, Event, Instrument, Loop, Note, Sample, Song, Source};
+use crate::song::{self, Event, Instrument, Level, Loop, Note, Sample, Song, Source};
 
 /// The conditions that are possible in a channel before a row. More than one condition is
 /// possible at the same time, for example because the order can contain a pattern many times.
@@ -31,6 +31,9 @@ pub struct Before {
     pub note: Option<Note>,
     /// The note before the slide.
     pub previous: Option<Note>,
+    /// The change of the pitch by `E` and `F` after the start of the note, in steps of 1/64
+    /// semitone. The value is `None` if it is not known.
+    pub bend: Option<i32>,
 }
 
 impl Before {
@@ -45,6 +48,7 @@ impl Before {
         has_new_volume: false,
         note: None,
         previous: None,
+        bend: None,
     };
 
     /// The condition after a cut.
@@ -65,10 +69,12 @@ impl Before {
             has_new_volume: self.has_new_volume || other.has_new_volume,
             note: same(self.note, other.note),
             previous: same(self.previous, other.previous),
+            bend: same(self.bend, other.bend),
         }
     }
 
-    /// The condition after a cell. `speeds` contains all the speeds of the song.
+    /// The condition after a cell. `speeds` contains all the speeds of the song. The caller changes
+    /// `bend`, because the change depends on the format.
     fn after(self, cell: &song::Cell, speeds: &RangeInclusive<u8>) -> Before {
         let effect = cell.effect.map(|e| (e.letter(), e.parameter()));
         let is_glide = matches!(effect, Some(('G' | 'L', _)));
@@ -87,6 +93,7 @@ impl Before {
                 note: Some(note),
                 plain: true,
                 silent: false,
+                bend: self.bend,
                 ..Before::START
             },
             Some(Event::Cut) => Before::CUT,
@@ -148,9 +155,6 @@ pub struct Memory {
     pub has_loop_start: bool,
     /// The depth of the last vibrato, with the steps of MOD.
     pub vibrato_depth: Option<u8>,
-    /// The change of the pitch by `E` and `F` after the start of the note, in steps of 1/64
-    /// semitone. The value is `None` if it is not known.
-    pub bend: Option<i32>,
 }
 
 impl Memory {
@@ -170,7 +174,6 @@ impl Memory {
             tremolo: same_digits(self.tremolo, other.tremolo),
             has_loop_start: self.has_loop_start && other.has_loop_start,
             vibrato_depth: same(self.vibrato_depth, other.vibrato_depth),
-            bend: same(self.bend, other.bend),
         }
     }
 }
@@ -199,7 +202,6 @@ impl State {
             tremolo: (None, None),
             has_loop_start: false,
             vibrato_depth: None,
-            bend: None,
         },
     };
 
@@ -368,6 +370,17 @@ impl<'a> Channel<'a> {
         match self.source {
             Source::Sample(_) => None,
             Source::Instrument(index) => self.song.instruments.get(index),
+        }
+    }
+
+    /// Tells if the note before the row can play a sample with a volume other than `volume`.
+    pub fn has_other_volume(&self, volume: Level) -> bool {
+        if !self.state.before.plain && !self.state.before.target {
+            return false;
+        }
+        match self.state.before.note.and_then(|note| self.sample(note)) {
+            Some((_, sample)) => sample.volume != volume,
+            None => self.samples().any(|sample| sample.volume != volume),
         }
     }
 

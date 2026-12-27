@@ -66,19 +66,19 @@ order main*2
 - Each loop with `SBy` needs its own `SB0` before it, in the same track of the pattern.
 - A row with the `SBy` of a loop cannot have `B`, `C` or `SE`.
 - A row with `SE` cannot have `B` or `C`, or a slide (`D`, `E`, `F`, `G`, `K` or `L`) in any track.
-- A delayed note (`SD`) cannot follow a cut or a change of the volume. In MOD, the number of its sample sets the volume of the previous note on the first tick.
+- A delayed note (`SD`) cannot follow a cut or a change of the volume. In MOD, the number of its sample sets the volume of the previous note on the first tick. For the same reason, the samples of the two notes must have the same `volume`.
 - The delay of a note must be less than the lowest speed of the song.
 - A slide to a note (`G`) needs a sample with a loop and an instrument with one sample.
 - After a slide to a note and then `E` or `F`, a `G` must have a note.
 - An arpeggio cannot follow a slide (`E`, `F`, `G` or `L`) on the same note.
-- A slide cannot leave the 3 octaves. modc cannot find such a slide in a loop, or in a song with more than one speed.
+- A slide cannot leave the 3 octaves. modc cannot find such a slide in a loop, in a pattern with more than one use, or in a song with more than one speed.
 - If a cell can come after different notes, or after a note and also after a silence, and the uses need different data, modc shows an error. Write a note or `^^` before the cell.
 
 ## Differences in the sound
 
 MOD can contain these effects, but the sound is not fully the same. modc writes them, and shows one warning for each kind of difference, at the first use. With `--strict`, each use is an error.
 
-- **Slides (`E`, `F`, `G`):** MOD changes the period of a note, and not its pitch in equal steps. modc calculates the parameter from the note. A slide with `G` ends at the correct note, at approximately the same time. A slide with `E` or `F` ends near the same pitch. If the slide is in a loop, or if the song has more than one speed, the difference becomes larger with each row.
+- **Slides (`E`, `F`, `G`):** MOD changes the period of a note, and not its pitch in equal steps. modc calculates the parameter from the note. A slide with `G` ends at the correct note, at approximately the same time. A slide with `E` or `F` ends near the same pitch. If the slide is in a loop or in a pattern with more than one use, or if the song has more than one speed, the difference becomes larger with each row.
 - **Vibrato (`H`, `U`, `K`):** the wave does not move on the first tick of a row. At speed 6, a cycle is 20% longer than in IT. modc calculates the depth from the note and rounds it.
 - **Tremolo (`R`):** the wave does not move on the first tick of a row.
 

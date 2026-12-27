@@ -472,6 +472,39 @@ mod tests {
     }
 
     #[test]
+    fn a_slide_continues_in_the_next_pattern() {
+        let source = |rows: usize| {
+            let first = format!("s: C-5 E08 E00*{rows} .*{}", 62 - rows);
+            format!(
+                "song \"T\"\nsample s \"s\" loop=0..8\npattern a rows=64 {{\n{first}\n}}\npattern b rows=64 {{\ns: E08 .*63\n}}\norder a b"
+            )
+        };
+        let bytes = compile(&source(2), &[audio(8287, &[0; 8])]).unwrap();
+        let second = &bytes[1024..];
+        assert_eq!(effects(&bytes, 1)[0], (2, 13));
+        // The slide starts 7.5 semitones below `C-5`, where the steps of the period are larger.
+        assert_eq!(effects(second, 0)[0], (2, 21));
+        let problems = problems(&source(3), 8);
+        assert_eq!(problems.len(), 1, "{problems:#?}");
+        assert!(
+            problems[0].starts_with("7:4: the slide leaves the range of MOD"),
+            "{problems:#?}"
+        );
+    }
+
+    #[test]
+    fn a_loop_starts_at_the_start_in_its_own_track() {
+        let cases = [
+            "s: :10 .*2 ^^ SB0 C-5 . SB2 .*56",
+            "s: SB0 .*4 SB1 .*58\ns: . SB0 . SB1 .*60",
+        ];
+        for track in cases {
+            let result = compile(&song("", 64, track), &[audio(8287, &[0; 8])]);
+            assert!(result.is_ok(), "{track}: {result:?}");
+        }
+    }
+
+    #[test]
     fn reports_parts_without_an_equivalent() {
         let full = "s: x:9 .*38 x:9\n".repeat(4);
         let cases = [
