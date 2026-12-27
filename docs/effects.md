@@ -2,7 +2,7 @@
 
 An effect changes how a note or the song plays. This guide describes the Impulse Tracker effects that are useful in modc, with the size of each change.
 
-For the effects that are possible in an XM module, refer to [XM modules](xm.md).
+For the effects that are possible in the other formats, refer to [XM modules](xm.md) and [MOD modules](mod.md).
 
 ## How to write an effect
 

@@ -1,6 +1,6 @@
 # modc
 
-modc compiles a text file and WAV samples to an Impulse Tracker (`.it`) or FastTracker 2 (`.xm`) module. It has no dependencies.
+modc compiles a text file and WAV samples to an Impulse Tracker (`.it`), FastTracker 2 (`.xm`) or ProTracker (`.mod`) module. It has no dependencies.
 
 ## Install
 
@@ -28,9 +28,9 @@ ffplay examples/winter.it
 
 Usage: `modc SONG.modc [-o MODULE] [--strict] [--deny-warnings] [--watch [--play COMMAND]]`
 
-The extension of `MODULE` selects the format: `.it` or `.xm`. Without `-o`, modc writes an IT module. For the limits of XM, refer to [XM modules](docs/xm.md).
+The extension of `MODULE` selects the format: `.it`, `.xm` or `.mod`. Without `-o`, modc writes an IT module. For the limits of the other formats, refer to [XM modules](docs/xm.md) and [MOD modules](docs/mod.md).
 
-In XM, vibrato and some other effects do not sound fully the same as in IT. modc writes them and shows a warning. With `--strict`, modc shows an error for each of them and does not write the module.
+In XM and MOD, vibrato and some other effects do not sound fully the same as in IT. modc writes them and shows a warning. With `--strict`, modc shows an error for each of them and does not write the module.
 
 ## Errors
 
@@ -55,7 +55,7 @@ song.modc:4:9: warning: the note `C-3` continues after the end of the song. Stop
 |---|---|
 | No track uses a sample. | The module contains the data of the sample. |
 | The `order` line does not contain a pattern. | The pattern does not play. |
-| An effect has a different sound in the format of the module. | The module contains the effect. Refer to [XM modules](docs/xm.md#differences-in-the-sound). |
+| An effect has a different sound in the format of the module. | The module contains the effect. Refer to [XM modules](docs/xm.md#differences-in-the-sound) and [MOD modules](docs/mod.md#differences-in-the-sound). |
 | A note of a sample with a loop has no end before the end of the song. | The note continues, for example when the player repeats the song. |
 
 A note has an end if `^^` or `==` stops it, if its volume decreases to 0, or if the envelope or the fade-out of its instrument ends it. There is no warning for a note if the song goes back to a previous entry of the order with `jump(1)`.
@@ -253,8 +253,8 @@ Each sample and each instrument has its own channel. If a pattern has two tracks
 
 ## Limits
 
-- modc writes only IT and XM modules.
-- XM does not have all the features of the language. If a song uses a feature that XM does not have, modc shows an error. Refer to [XM modules](docs/xm.md).
+- modc writes only IT, XM and MOD modules.
+- XM and MOD do not have all the features of the language. If a song uses a feature that the format does not have, modc shows an error. Refer to [XM modules](docs/xm.md) and [MOD modules](docs/mod.md).
 
 ## Tests
 
