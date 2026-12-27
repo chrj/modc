@@ -177,10 +177,16 @@ fn write_percussion(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
     let club_kick = render(0.4, |t| {
         drive(2.5 * skin(t, 48.0, 3.0, 9.0)) + 0.2 * hiss(noise, t) * (-t * 300.0).exp()
     });
+    // The pitch falls from a higher start, and the distortion adds harmonics for small speakers.
+    let hard_kick = render(0.35, |t| {
+        let body = skin(t, 55.0, 4.5, 11.0) + 0.35 * skin(t, 110.0, 4.0, 18.0);
+        drive(4.0 * body) + 0.5 * hiss(noise, t) * (-t * 350.0).exp()
+    });
     let boom = render(1.4, |t| {
         // The pitch is C, three octaves below middle C.
         let phase = 65.41 * t + 0.8 * (1.0 - (-t * 30.0).exp());
-        drive(3.0 * (TAU * phase).sin() * (-t * 1.8).exp()) * ((1.4 - t) * 20.0).min(1.0)
+        drive(3.0 * ((TAU * phase).sin() + 0.35 * (TAU * 2.0 * phase).sin()) * (-t * 1.8).exp())
+            * ((1.4 - t) * 20.0).min(1.0)
     });
     write_all(
         directory,
@@ -193,6 +199,7 @@ fn write_percussion(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
             ("clap", scale(&room(&clap), 0.8)),
             ("open-hat", scale(&high_pass(&open_hat, 7000.0), 0.6)),
             ("club-kick", scale(&club_kick, 0.95)),
+            ("hard-kick", scale(&hard_kick, 0.98)),
             ("boom", scale(&boom, 0.9)),
         ],
     )
@@ -248,7 +255,7 @@ fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         )
     });
     let flute = cycle(|phase| harmonics(phase, 4, |n| [1.0, 0.35, 0.12, 0.04][n as usize - 1]));
-    let sub = cycle(|phase| harmonics(phase, 3, |n| [1.0, 0.25, 0.1][n as usize - 1]));
+    let sub = cycle(|phase| harmonics(phase, 4, |n| [1.0, 0.45, 0.2, 0.08][n as usize - 1]));
     // The waves make 99, 100 and 101 cycles in the loop, so the loop has no click.
     let strings: Vec<f64> = (0..2 * SOLO_LOOP)
         .map(|frame| {

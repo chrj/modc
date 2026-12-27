@@ -9,11 +9,12 @@ sample wide    "samples/strings.wav"      volume=16 loop=16856..33712
 sample kick    "samples/kick.wav"         volume=62
 sample rim     "samples/rim.wav"          volume=46
 sample hat     "samples/hat.wav"          volume=26 pan=40
-sample sine    "samples/sub.wav"          volume=44 loop=all
+sample sine    "samples/sub.wav"          volume=64 loop=all
 sample drawbar "samples/organ.wav"        volume=26 loop=all pan=20
 sample reed    "samples/reed.wav"         volume=22 loop=all pan=36
 
-instrument bass sine volume-envelope=0:64,60:48:sustain,68:0 fade=0
+// The start of each note is louder, so the notes are easy to hear.
+instrument bass sine volume-envelope=0:64,8:60,60:54:sustain,68:0 fade=0
 // The guitar chord is short. The organ is softer and has a low cutoff.
 instrument skank drawbar volume-envelope=0:64,7:40,14:0 cutoff=100 resonance=30
 // Low chords fill the space between the hits.

@@ -1,16 +1,16 @@
 // Drift phonk in E minor. The cowbell plays the melody.
 song "Midnight Pasture" tempo=145 speed=6
 
-sample cowbell "samples/cowbell.wav"   volume=64 root=C-6
-sample shadow  "samples/cowbell.wav"   volume=28 root=C-6 pan=52
-sample kick    "samples/club-kick.wav" volume=60
+sample cowbell "samples/cowbell.wav"   volume=58 root=C-6
+sample shadow  "samples/cowbell.wav"   volume=24 root=C-6 pan=52
+sample kick    "samples/hard-kick.wav" volume=64
 sample clap    "samples/clap.wav"      volume=44
 sample hat     "samples/hat.wav"       volume=36 pan=42
 sample open    "samples/open-hat.wav"  volume=24 pan=42
 sample crash   "samples/crash.wav"     volume=34 pan=24
 sample swell   "samples/swell.wav"     volume=40
 // `boom` is a long bass drum with distortion. Its slides use `glide`.
-sample boom    "samples/boom.wav"      volume=34 root=C-3
+sample boom    "samples/boom.wav"      volume=46 root=C-3
 sample strings "samples/strings.wav"   volume=26 loop=16856..33712
 
 instrument choir strings volume-envelope=0:0,30:64:sustain,90:0 filter-envelope=0:20,60:50:sustain,120:20 cutoff=84 fade=20 new-note=release
