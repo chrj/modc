@@ -51,7 +51,7 @@ phrase opens {
 
 // The volume of the strings decreases at each kick and then increases again.
 phrase duck {
-  channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64)
+  channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64)
 }
 
 phrase hook {
@@ -73,9 +73,9 @@ pattern build {
   clap:    [.... x...]*6 | x:20 . . . x:26 . . . | x:30 . x:34 . x:36 x:38 x:40 x:42
   shaker:  shake*16
   cowbell: [x..x ..x. ..x. x...]*3 .*16
-  strings chords=channels: F-4min7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
-                           C-4min7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
-                           C#4maj7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
+  strings chords=channels: F-4min7/channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64) duck*3
+                           C-4min7/channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64) duck*3
+                           C#4maj7/channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64) duck*3
                            D#4maj .*15
   riser:   .*32 x .*31
 }
@@ -105,10 +105,10 @@ pattern chorus {
   cowbell: hook
   bass:    low
   keys chords=channels: stabs
-  strings chords=channels: F-4min7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
-                           C-4min7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
-                           C#4maj7/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
-                           D#4maj/channel-volume(16) channel-volume(34) channel-volume(50) channel-volume(64) duck*3
+  strings chords=channels: F-4min7/channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64) duck*3
+                           C-4min7/channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64) duck*3
+                           C#4maj7/channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64) duck*3
+                           D#4maj/channel-volume(6) channel-volume(26) channel-volume(48) channel-volume(64) duck*3
 }
 
 // Four bars without the kick. The strings get the full volume again.
