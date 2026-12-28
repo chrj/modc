@@ -1,0 +1,29 @@
+// A small song to read first. Each cell is one row, and four rows are one beat.
+song "Hello Cowbell" tempo=120 speed=6
+
+// A name for each WAV file.
+sample kick    "samples/kick.wav"
+sample snare   "samples/snare.wav"   volume=40
+sample hat     "samples/hat.wav"     volume=30
+sample bass    "samples/bass.wav"    volume=40 loop=all
+sample cowbell "samples/cowbell.wav" volume=50 root=C-6
+
+// `x` plays the sample, and `.` is an empty row. `*4` repeats a group.
+pattern beat rows=32 {
+  kick:  [x... ....]*4
+  snare: [.... x...]*4
+}
+
+// `A-5` is a note and its octave. `^^` stops a note.
+pattern tune rows=32 {
+  kick:    [x... ....]*4
+  snare:   [.... x...]*4
+  hat:     [x.x.]*8
+  bass:    A-3 . . . . . . . | . . . . . . . .
+           D-4 . . . . . . . | . . . . . . . ^^
+  cowbell: A-5 . . A-5 . . C-6 . | E-6 . . . C-6 . . .
+           D-6 . . D-6 . . F-6 . | E-6 . . . B-5 . . .
+}
+
+// The song plays the patterns in this sequence. A player can then start again without a gap.
+order beat tune*2

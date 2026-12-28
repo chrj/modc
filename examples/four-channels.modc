@@ -1,0 +1,78 @@
+// A song for the three formats. MOD has only four channels, so each track must do more work.
+song "Four Stalls" tempo=125 speed=6
+
+sample thump   "samples/small-kick.wav"    root=C-4
+sample crack   "samples/small-snare.wav"   volume=50
+sample tick    "samples/small-hat.wav"     volume=30 root=C-6
+sample cowbell "samples/small-cowbell.wav" volume=52 root=C-6
+sample bass    "samples/small-bass.wav"    volume=48 loop=all root=C-4
+sample chord   "samples/small-lead.wav"    volume=16 loop=all
+
+// All drums are on one channel: C-4 is the kick, C-5 is the snare and C-6 is the hat.
+instrument drums thump:..C-4 crack:C#4..C-5 tick:C#5..
+
+phrase beat {
+  C-4 . C-6 . | C-5 . C-6 C-6:14 | C-4 . C-4 . | C-5 . C-6 .
+}
+
+phrase fill {
+  C-4 . C-6 . | C-5 . C-6 C-6:14 | C-4 . C-5:20 C-5:26 | C-5:32 . C-5 C-5
+}
+
+// The snare becomes louder, and then all tracks stop before the last verse.
+phrase build {
+  C-4 . C-5:12 . | C-5:16 . C-5:20 . | C-5:24 C-5:28 C-5:32 C-5:36 | C-5 C-5 ^^ .
+}
+
+// The bass note stops before each snare.
+phrase low {
+  A-2 . . A-2 | ^^ . A-3 . | A-2 . . A-2 | ^^ . G-2 .
+}
+
+phrase line {
+  low low+3 low-4 | E-2 . . E-2 | ^^ . E-3 . | E-2 . . E-2 | G#2 . B-2 .
+}
+
+// Am, C, F, E
+phrase changes {
+  A-4min .*15 | C-5maj .*15 | F-4maj .*15 | E-4maj .*15
+}
+
+// The quiet notes are an echo in the empty rows, so the echo does not need a channel.
+phrase tune {
+  A-5 . A-5:18 C-6 | . C-6:18 E-6 . | D-6 . E-6:18 C-6 | . D-6:18 A-5 .
+  G-5 . G-5:18 C-6 | . C-6:18 E-6 . | G-6 . E-6:18 E-6 | . G-6:18 C-6 .
+  F-5 . F-5:18 A-5 | . A-5:18 C-6 . | F-6 . C-6:18 E-6 | . F-6:18 C-6 .
+  E-5 . E-5:18 G#5 | . G#5:18 B-5 . | D-6 . B-5:18 C-6 | . D-6:18 B-5 .
+}
+
+pattern intro {
+  drums:   .*32 [C-6 . C-6:14 .]*4 fill
+  bass:    line
+  cowbell: [A-5 . . A-5 | . . A-5 .]*8
+}
+
+pattern verse {
+  drums:   beat*3 fill
+  bass:    line
+  chord chords=arpeggio: changes
+  cowbell: tune
+}
+
+// Half time: the snare is on the third beat, and the chords have the space.
+pattern break {
+  drums:   [C-4 . . . C-6:18 . . . C-5 . . . C-6:18 . C-4:30 .]*3 build
+  bass:    A-2 .*15 | C-3 .*15 | F-2 .*15 | E-2 .*13 ^^ .
+  chord chords=arpeggio: A-4min .*15 | C-5maj .*15 | F-4maj .*15 | E-4maj .*13 ^^ .
+  cowbell: E-6 .*5 E-6:18 . | . . E-6:9 .*5 | G-6 .*5 G-6:18 . | . . G-6:9 .*5
+           C-6 .*5 C-6:18 . | . . C-6:9 .*5 | B-5 .*5 B-5:18 . | . . B-5:9 . . . ^^ .
+}
+
+pattern end rows=32 {
+  drums:   C-4 .*31
+  bass:    A-2 .*7 volume-down(2)*8 ^^ .*15
+  chord chords=arpeggio: A-4min .*14 ^^ .*16
+  cowbell: A-5 . . . A-5:26 . . . | A-5:13 . . . A-5:6 .*19
+}
+
+order intro verse*2 break verse end

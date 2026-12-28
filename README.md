@@ -14,15 +14,22 @@ Run these commands in a clone of this repository.
 
 ```sh
 cargo run --example demo_samples        # makes the WAV files
-cargo run -- examples/winter.modc       # makes examples/winter.it
-ffplay examples/winter.it
+cargo run -- examples/hello.modc        # makes examples/hello.it
+ffplay examples/hello.it
 ```
 
 | Song | Shows |
 |---|---|
+| `examples/hello.modc` | The first song to read: five samples, two patterns, and a comment for each part |
 | `examples/winter.modc` | Arpeggio chords, a phrase and an echo |
+| `examples/four-channels.modc` | A short song that compiles to IT, XM and MOD without warnings: all drums on one channel, and an echo without a second channel |
 | `examples/instrument-demo.modc` | Six instruments from one sample: envelopes, filter sweeps, releases and overlapping notes |
 | `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums, a bass with one sample for each string, note slides, vibrato and volume slides |
+| `examples/phonk.modc` | Drift phonk: a cowbell melody with an echo, a filter that opens, and a bridge in half time |
+| `examples/cha-cha.modc` | A cha-cha-chá: a piano in octaves, congas, a flute, an electric piano and a cowbell solo |
+| `examples/dub.modc` | Dub: short organ chords, a siren from a pitch envelope, echoes, and the noise of a record |
+| `examples/house.modc` | Piano house: chords with four notes, strings that become quiet at each kick, and hats with random volumes on one channel |
+| `examples/kernel-panic.modc` | Synth pop: a fast cowbell tune, a lead with slides, and popcorn from two cowbells |
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
 

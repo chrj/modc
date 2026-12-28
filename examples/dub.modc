@@ -1,0 +1,122 @@
+// Dub in G minor. A bar has 32 rows, so the beat is 72 BPM.
+song "Dub from the Barn" tempo=144 speed=6
+
+sample cowbell "samples/cowbell-hand.wav" volume=56 root=C-6 pan=46
+// The noise of a record. It starts in the first pattern and continues to the end.
+sample crackle "samples/crackle.wav"      volume=40 loop=all
+sample splash  "samples/crash.wav"        volume=22 pan=48
+sample wide    "samples/strings.wav"      volume=16 loop=16856..33712
+sample kick    "samples/kick.wav"         volume=62
+sample rim     "samples/rim.wav"          volume=46
+sample hat     "samples/hat.wav"          volume=26 pan=40
+sample sine    "samples/sub.wav"          volume=64 loop=all
+sample drawbar "samples/organ.wav"        volume=26 loop=all pan=20
+sample reed    "samples/reed.wav"         volume=22 loop=all pan=36
+
+// The start of each note is louder, so the notes are easy to hear.
+instrument bass sine volume-envelope=0:64,8:60,60:54:sustain,68:0 fade=0
+// The guitar chord is short. The organ is softer and has a low cutoff.
+instrument skank drawbar volume-envelope=0:64,7:40,14:0 cutoff=100 resonance=30
+// Low chords fill the space between the hits.
+instrument air wide volume-envelope=0:0,40:64:sustain,120:0 cutoff=52 fade=20 new-note=release
+instrument bubble drawbar volume=36 volume-envelope=0:50,14:0 cutoff=66
+instrument melodica reed volume-envelope=0:16,6:64,16:50:sustain,30:0 cutoff=96 fade=0
+instrument siren reed volume=26 pitch-envelope=0:-8:loop,12:8,24:-8:loop volume-envelope=0:64:sustain,60:0 cutoff=90 fade=0
+
+phrase riddim {
+  G-2 . . . . . G-2 . | A#2 . . . G-2 . . == | . . . . D-3 . . . | F-3 . . . D-3 . == .
+  C-3 . . . . . C-3 . | D#3 . . . C-3 . . == | . . . . A#2 . . . | A-2 . . . F-2 . == .
+}
+
+// The quiet hits are one tick late.
+phrase hats {
+  x . . . x:16/delay(1) . x:9 .
+  x:22 . . . x:14/delay(1) . . .
+}
+
+phrase chops {
+  [. . . . G-4min . . .]*4
+  [. . . . C-4min . . .]*2
+  [. . . . F-4maj . . .]*2
+}
+
+phrase organ {
+  [. . G-4min . . . G-4min:44 .]*4
+  [. . C-4min . . . C-4min:44 .]*2
+  [. . F-4maj . . . F-4maj:44 .]*2
+}
+
+pattern intro {
+  crackle: x .*63
+  cowbell echo=6,18: x .*11 x:40 . . . | .*16 | x .*5 x:36 .*5 x . . . | .*16
+  hat:    .*32 hats*2
+  siren echo=9,12:  .*32 | D-5 .*15 == .*15
+  air chords=channels: G-4min .*63
+  rim:    .*56 x:16 . . x:24 . . x:34 .
+}
+
+pattern riddim {
+  kick:   [.*16 x .*15]*2
+  rim:    [.*16 x .*15]*2
+  hat:    hats*4
+  bass:   riddim
+  air chords=channels:    G-4min .*31 | C-4min .*15 | F-4maj .*15
+  skank chords=channels:  chops
+  bubble chords=channels: organ
+  cowbell echo=6,18: .*24 x . . x:40 . . . . | .*32
+  splash: x .*63
+}
+
+pattern tune {
+  kick:   [.*16 x .*15]*2
+  rim:    .*16 x .*15 | .*16 x . . . . . x:18 . | . . x:26 . . x:34 . .
+  hat:    hats*4
+  bass:   riddim
+  air chords=channels:    G-4min .*31 | C-4min .*15 | F-4maj .*15
+  skank chords=channels:  chops
+  bubble chords=channels: organ
+  melodica echo=6,8:
+          D-5 . . . . . F-5 . | G-5 . . . . . . == | . . . . A#5 . A-5 . | G-5 . . . F-5 . == .
+          D#5 . . . . . G-5 . | F-5 . . . D#5 . . . | C-5 . . . H63 H00 H00 H00 | H00 H00 H00 == . . . .
+}
+
+// The second tune starts higher and ends on the root note.
+pattern reply {
+  kick:   [.*16 x . . . . . . . . . x:40 . . . . .]*2
+  rim:    [.*16 x .*15]*2
+  hat:    hats*4
+  bass:   riddim
+  air chords=channels:    G-4min .*31 | C-4min .*15 | F-4maj .*15
+  skank chords=channels:  chops
+  bubble chords=channels: organ
+  cowbell echo=6,18: .*56 x . . x:40 . . . .
+  melodica echo=6,8:
+          A#5 . . . . . A-5 . | G-5 . . . . . . == | . . . . D-5 . F-5 . | G-5 . . . A#5 . == .
+          C-6 . . . . . A#5 . | A-5 . . . G-5 . . . | F-5 . . . D-5 . F-5 . | G-5/H63 H00 H00 == . . . .
+  splash: x .*63
+}
+
+// The mixer removes the chords, and the echo repeats the cowbell.
+pattern dub {
+  kick:   [.*16 x .*15]*2
+  rim:    .*16 x . . . . . x:30 . | . . . . x:16 . . . | .*16 x .*15
+  hat:    [x . . . . . . .]*8
+  bass:   riddim
+  air chords=channels:    G-4min .*31 | C-4min .*15 | F-4maj .*15
+  skank chords=channels echo=6,12: . . . . G-4min . . . | .*32 | . . . . F-4maj . . . | .*16
+  cowbell echo=6,18: x . . x:44 . . . . | .*16 | x .*5 x:44 . | .*16 | x . . x:44 . . x . | .*8
+  siren echo=9,12:  .*40 | G-5 .*7 == .*15
+}
+
+pattern end rows=48 {
+  crackle: .*40 volume-down(2) volume-down(2)*5 ^^ .
+  kick:   x .*47
+  rim:    x .*47
+  splash: x .*47
+  bass:   G-2 .*15 == .*31
+  air chords=channels:    G-4min .*15 == .*31
+  skank chords=channels:  G-4min .*47
+  cowbell echo=6,18: x .*11 x:44 .*11 x:30 .*11 x:16 .*11
+}
+
+order intro riddim tune dub reply tune dub end

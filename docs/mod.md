@@ -23,6 +23,8 @@ pattern main rows=64 {
 order main*2
 ```
 
+For a full song, refer to `examples/four-channels.modc`. It compiles to IT, XM and MOD.
+
 ## Limits
 
 | Part | Limit in MOD |
