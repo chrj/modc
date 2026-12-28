@@ -12,7 +12,6 @@ sample cowbell "samples/cowbell.wav" volume=50 root=C-6
 pattern beat rows=32 {
   kick:  [x... ....]*4
   snare: [.... x...]*4
-  hat:   [x.x.]*8
 }
 
 // `A-5` is a note and its octave. `^^` stops a note.
@@ -20,11 +19,11 @@ pattern tune rows=32 {
   kick:    [x... ....]*4
   snare:   [.... x...]*4
   hat:     [x.x.]*8
-  bass:    A-2 . . . A-2 . ^^ . | C-3 . . . C-3 . ^^ .
-           D-3 . . . D-3 . ^^ . | E-3 . . . E-3 . ^^ .
+  bass:    A-3 . . . A-3 . ^^ . | C-4 . . . C-4 . ^^ .
+           D-4 . . . D-4 . ^^ . | E-4 . . . E-4 . ^^ .
   cowbell: A-5 . . A-5 . . C-6 . | E-6 . . . C-6 . . .
            D-6 . . D-6 . . F-6 . | E-6 . . . B-5 . . .
 }
 
 // The song plays the patterns in this sequence.
-order beat tune*4 beat
+order beat tune*2 beat
