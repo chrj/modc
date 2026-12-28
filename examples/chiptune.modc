@@ -1,9 +1,10 @@
 // A happy tune for a home computer from the eighties, in C major. The last part is in D major.
 song "Rising Dough" tempo=140 speed=6
 
-sample kick    "samples/kick.wav"        volume=60
-sample snare   "samples/snare.wav"       volume=40
+sample kick    "samples/round-kick.wav"  volume=60
+sample snare   "samples/tight-snare.wav" volume=40
 sample hat     "samples/hat.wav"         volume=26
+sample crash   "samples/crash.wav"       volume=22 pan=24
 sample cowbell "samples/cowbell.wav"     volume=34 root=C-6 pan=42
 // The tone of this pulse wave changes all the time.
 sample sweep   "samples/pulse-sweep.wav" volume=42 loop=all
@@ -11,11 +12,11 @@ sample half    "samples/pulse-half.wav"  volume=30 loop=all
 sample thin    "samples/pulse-thin.wav"  volume=20 loop=all pan=22
 sample wide    "samples/pulse-thin.wav"  volume=20 loop=all pan=44
 
-instrument lead sweep volume-envelope=0:64,8:50:sustain,20:0 fade=40
+instrument lead sweep volume-envelope=0:64,8:50:sustain,20:0 cutoff=106 fade=40
 instrument bass half volume-envelope=0:64,10:40,24:0 cutoff=96
-// Each chord is short. An arpeggio plays its three notes on one channel, one note in each tick.
-instrument chip thin volume-envelope=0:64,14:36,26:0
-instrument twin wide volume-envelope=0:64,10:34:sustain,20:0 fade=40
+// The chords and the second voice have a lower cutoff than the lead, so the lead is in front. Each chord is short. An arpeggio plays its three notes on one channel, one note in each tick.
+instrument chip thin volume-envelope=0:64,14:36,26:0 cutoff=90
+instrument twin wide volume-envelope=0:64,10:34:sustain,20:0 cutoff=96 fade=40
 
 // The bass jumps between two octaves. `bounce-2` is the same bar for the chord A#.
 phrase bounce {
@@ -121,17 +122,18 @@ pattern climb {
   hat:   [x.o.]*16
 }
 
-// The fast notes are chords, one note in each row.
+// The fast notes are chords, one note in each row. At the end, the lead plays alone for two beats.
 pattern solo {
   lead echo=3,10: run run-2 run+5 run-5
-  bass:  roots
-  kick:  [x...]*16
-  snare: .*32 [.... x...]*2 x.x. x.x. xxxx xxxx
-  cowbell: [x..x ..x. ..x. x...]*4
+  bass:  bounce bounce-2 bounce+5 | G-2 . G-3 G-2 | . G-2 G-3 . | ^^ .*7
+  kick:  [x...]*14 .*8
+  snare: .*32 [.... x...]*2 x.x. xxxx .*6 xx
+  cowbell: [x..x ..x. ..x. x...]*3 x..x ..x. .*8
 }
 
 // All parts are two semitones higher.
 pattern higher {
+  crash: x .*63
   lead echo=3,10: tune+2
   twin:  under+2
   chip chords=arpeggio: vamp+2
