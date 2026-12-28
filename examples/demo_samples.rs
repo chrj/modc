@@ -57,6 +57,7 @@ fn main() -> std::io::Result<()> {
     write_percussion(&directory, &noise)?;
     write_keys(&directory, &noise)?;
     write_transitions(&directory, &noise)?;
+    write_chips(&directory)?;
     println!("{}", directory.display());
     Ok(())
 }
@@ -347,6 +348,32 @@ fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
             ("flute", scale(&flute, 0.7)),
             ("sub", scale(&sub, 0.8)),
             ("strings", scale(&strings, 0.7)),
+        ],
+    )
+}
+
+/// Makes the pulse waves for `examples/chiptune.modc`, as in a home computer from the eighties.
+fn write_chips(directory: &Path) -> std::io::Result<()> {
+    // `width` is the part of a cycle in which the pulse is high.
+    let pulse = |phase: f64, width: f64| -> f64 {
+        (1..=20)
+            .map(f64::from)
+            .map(|n| (TAU / 2.0 * n * width).sin() * (TAU * n * (phase - width / 2.0)).cos() / n)
+            .sum()
+    };
+    // The width changes slowly. It makes one full movement in the loop, so the loop has no click.
+    let sweep: Vec<f64> = (0..SOLO_LOOP)
+        .map(|frame| {
+            let position = frame as f64 / SOLO_LOOP as f64;
+            pulse(position * 100.0, 0.3 + 0.18 * (TAU * position).sin())
+        })
+        .collect();
+    write_all(
+        directory,
+        [
+            ("pulse-sweep", scale(&sweep, 0.7)),
+            ("pulse-half", scale(&cycle(|phase| pulse(phase, 0.5)), 0.7)),
+            ("pulse-thin", scale(&cycle(|phase| pulse(phase, 0.2)), 0.7)),
         ],
     )
 }
