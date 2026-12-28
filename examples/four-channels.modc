@@ -2,7 +2,7 @@
 song "Four Stalls" tempo=125 speed=6
 
 sample thump   "samples/small-kick.wav"    root=C-4
-sample crack   "samples/small-snare.wav"   volume=44
+sample crack   "samples/small-snare.wav"   volume=50
 sample tick    "samples/small-hat.wav"     volume=30 root=C-6
 sample cowbell "samples/small-cowbell.wav" volume=52 root=C-6
 sample bass    "samples/small-bass.wav"    volume=48 loop=all root=C-4
@@ -17,6 +17,11 @@ phrase beat {
 
 phrase fill {
   C-4 . C-6 . | C-5 . C-6 C-6:14 | C-4 . C-5:20 C-5:26 | C-5:32 . C-5 C-5
+}
+
+// The snare becomes louder, and then all tracks stop before the last verse.
+phrase build {
+  C-4 . C-5:12 . | C-5:16 . C-5:20 . | C-5:24 C-5:28 C-5:32 C-5:36 | C-5 C-5 ^^ .
 }
 
 // The bass note stops before each snare.
@@ -54,13 +59,13 @@ pattern verse {
   cowbell: tune
 }
 
-// The tune stops, and the chords have the space.
+// Half time: the snare is on the third beat, and the chords have the space.
 pattern break {
-  drums:   [C-4 .*7 C-6 . . . C-6:14 . . .]*3 fill
-  bass:    A-2 .*15 | C-3 .*15 | F-2 .*15 | E-2 .*15
-  chord chords=arpeggio: changes
+  drums:   [C-4 . . . C-6:18 . . . C-5 . . . C-6:18 . C-4:30 .]*3 build
+  bass:    A-2 .*15 | C-3 .*15 | F-2 .*15 | E-2 .*13 ^^ .
+  chord chords=arpeggio: A-4min .*15 | C-5maj .*15 | F-4maj .*15 | E-4maj .*13 ^^ .
   cowbell: E-6 .*5 E-6:18 . | . . E-6:9 .*5 | G-6 .*5 G-6:18 . | . . G-6:9 .*5
-           C-6 .*5 C-6:18 . | . . C-6:9 .*5 | B-5 .*5 B-5:18 . | . . B-5:9 .*5
+           C-6 .*5 C-6:18 . | . . C-6:9 .*5 | B-5 .*5 B-5:18 . | . . B-5:9 . . . ^^ .
 }
 
 pattern end rows=32 {

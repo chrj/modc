@@ -115,7 +115,15 @@ fn write_small(directory: &Path, kick: &[f64], snare: &[f64], hat: &[f64]) -> st
             .collect()
     };
     // The bass has two times the frames, so its pitch is an octave lower.
-    let bass = wave(128, 12, |n| 1.0 / n);
+    // For the low notes of the song, the harmonics 5 to 8 are between 250 Hz and 400 Hz.
+    // They are quieter, so the snare is easier to hear.
+    let bass = wave(128, 12, |n| {
+        if (5.0..=8.0).contains(&n) {
+            0.35 / n
+        } else {
+            1.0 / n
+        }
+    });
     let lead = wave(64, 15, |n| (n % 2.0) / n);
     for (name, frames) in [
         ("small-kick", reduce(kick)),
