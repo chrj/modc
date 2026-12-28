@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/chrj/modc/compare/v0.3.0...v0.4.0) - 2026-12-28
+
+### Added
+
+- add a chiptune example song ([#47](https://github.com/chrj/modc/pull/47))
+- add seven example songs with a cowbell ([#46](https://github.com/chrj/modc/pull/46))
+- [11] convert IT modules to source text ([#45](https://github.com/chrj/modc/pull/45))
+- [11] add the track option channel ([#44](https://github.com/chrj/modc/pull/44))
+- [10] write MOD modules ([#43](https://github.com/chrj/modc/pull/43))
+- [10] write XM modules ([#42](https://github.com/chrj/modc/pull/42))
+- [26] add duplicate note checks to instruments ([#41](https://github.com/chrj/modc/pull/41))
+- [9] report all errors in a run ([#38](https://github.com/chrj/modc/pull/38))
+- [8] show warnings for probable mistakes ([#37](https://github.com/chrj/modc/pull/37))
+- [7] add phrases and echoes ([#36](https://github.com/chrj/modc/pull/36))
+- [6] add chords ([#35](https://github.com/chrj/modc/pull/35))
+- [5] add names for effects ([#34](https://github.com/chrj/modc/pull/34))
+
+### Fixed
+
+- follow the volumes and late events in the warning for endless notes ([#39](https://github.com/chrj/modc/pull/39))
+
 ## [0.3.0](https://github.com/chrj/modc/compare/v0.2.0...v0.3.0) - 2026-12-23
 
 ### Added
