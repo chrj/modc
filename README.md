@@ -25,6 +25,7 @@ ffplay examples/hello.it
 | `examples/four-channels.modc` | A short song that compiles to IT, XM and MOD without warnings: all drums on one channel, and an echo without a second channel |
 | `examples/instrument-demo.modc` | Six instruments from one sample: envelopes, filter sweeps, releases and overlapping notes |
 | `examples/bigbeat.modc` | Swing, a long drum solo, recorded drums, a bass with one sample for each string, note slides, vibrato and volume slides |
+| `examples/citrus-alarm.modc` | A breakbeat with quiet snare notes, a drum solo with repeated hits, and filter sweeps on drums and on an acid line |
 | `examples/phonk.modc` | Drift phonk: a cowbell melody with an echo, a filter that opens, and a bridge in half time |
 | `examples/cha-cha.modc` | A cha-cha-chá: a piano in octaves, congas, a flute, an electric piano and a cowbell solo |
 | `examples/dub.modc` | Dub: short organ chords, a siren from a pitch envelope, echoes, and the noise of a record |
