@@ -14,12 +14,13 @@ Run these commands in a clone of this repository.
 
 ```sh
 cargo run --example demo_samples        # makes the WAV files
-cargo run -- examples/winter.modc       # makes examples/winter.it
-ffplay examples/winter.it
+cargo run -- examples/hello.modc        # makes examples/hello.it
+ffplay examples/hello.it
 ```
 
 | Song | Shows |
 |---|---|
+| `examples/hello.modc` | The first song to read: five samples, two patterns, and a comment for each part |
 | `examples/winter.modc` | Arpeggio chords, a phrase and an echo |
 | `examples/four-channels.modc` | A short song that compiles to IT, XM and MOD without warnings: all drums on one channel, and an echo without a second channel |
 | `examples/instrument-demo.modc` | Six instruments from one sample: envelopes, filter sweeps, releases and overlapping notes |
