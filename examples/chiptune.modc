@@ -1,0 +1,156 @@
+// A happy tune for a home computer from the eighties, in C major. The last part is in D major.
+song "Rising Dough" tempo=140 speed=6
+
+sample kick    "samples/round-kick.wav"  volume=60
+sample snare   "samples/tight-snare.wav" volume=40
+sample hat     "samples/hat.wav"         volume=26
+sample crash   "samples/crash.wav"       volume=22 pan=24
+sample cowbell "samples/cowbell.wav"     volume=34 root=C-6 pan=42
+// The tone of this pulse wave changes all the time.
+sample sweep   "samples/pulse-sweep.wav" volume=42 loop=all
+sample half    "samples/pulse-half.wav"  volume=30 loop=all
+sample thin    "samples/pulse-thin.wav"  volume=20 loop=all pan=22
+sample wide    "samples/pulse-thin.wav"  volume=20 loop=all pan=44
+
+instrument lead sweep volume-envelope=0:64,8:50:sustain,20:0 cutoff=106 fade=40
+instrument bass half volume-envelope=0:64,10:40,24:0 cutoff=96
+// The chords and the second voice have a lower cutoff than the lead, so the lead is in front. Each chord is short. An arpeggio plays its three notes on one channel, one note in each tick.
+instrument chip thin volume-envelope=0:64,14:36,26:0 cutoff=90
+instrument twin wide volume-envelope=0:64,10:34:sustain,20:0 cutoff=96 fade=40
+
+// The bass jumps between two octaves. `bounce-2` is the same bar for the chord A#.
+phrase bounce {
+  C-3 . C-4 C-3 | . C-3 C-4 . | C-3 . C-4 C-3 | . C-3 C-4 G-3
+}
+
+phrase stab {
+  C-5maj . . C-5maj | . . C-5maj . | . . C-5maj . | C-5maj . C-5maj .
+}
+
+// C, A#, F, G
+phrase roots {
+  bounce bounce-2 bounce+5 bounce-5
+}
+
+phrase vamp {
+  stab stab-2 stab+5 stab-5
+}
+
+phrase tune {
+  C-6 . G-5 . | E-5 . G-5 C-6 | . D-6 . E-6 | . . D-6 C-6
+  D-6 . A#5 . | F-5 . A#5 D-6 | . . F-6 .   | E-6 . D-6 .
+  C-6 . A-5 . | F-5 . A-5 C-6 | . D-6 . F-6 | . . E-6 C-6
+  D-6 . B-5 . | G-5 . B-5 D-6 | . H64 H00 H00 | H00 . == .
+}
+
+// The second voice for the tune.
+phrase under {
+  E-5 . E-5 . | C-5 . E-5 G-5 | . G-5 . C-6 | . . G-5 E-5
+  F-5 . F-5 . | D-5 . F-5 A#5 | . . D-6 .   | C-6 . A#5 .
+  A-5 . F-5 . | C-5 . F-5 A-5 | . A-5 . C-6 | . . C-6 A-5
+  B-5 . G-5 . | D-5 . G-5 B-5 | . . . . | . . == .
+}
+
+// Long notes for the middle part: Am, Em, F, G.
+phrase slow {
+  E-6 . . . | H64 H00 H00 . | C-6 . . . | D-6 . E-6 .
+  D-6/glide(16) G00 . . | H64 H00 H00 . | B-5 . . . | G-5 . B-5 .
+  C-6 . . . | H64 H00 H00 . | A-5 . . . | C-6 . F-6 .
+  D-6/glide(16) G00 . . | H64 H00 H00 . | G-6/glide(20) G00 . . | F-6 D-6 == .
+}
+
+// The three notes of a chord, up and down.
+phrase run {
+  [C-5 E-5 G-5 C-6 | E-6 C-6 G-5 E-5]*2
+}
+
+phrase fill {
+  .... x... .... x.xx
+}
+
+pattern intro {
+  chip chords=arpeggio: vamp
+  hat:     .*32 [x.o.]*8
+  kick:    .*32 [x...]*8
+  bass:    .*32 bounce+5 bounce-5
+  snare:   .*48 .... x... x.x. xxxx
+  cowbell: [x..x ..x.]*4 .*32
+}
+
+pattern theme {
+  lead echo=3,10: tune
+  chip chords=arpeggio: vamp
+  bass:  roots
+  kick:  [x... .... x.x. ....]*4
+  snare: [.... x...]*6 fill
+  hat:   [x.o.]*16
+}
+
+pattern both {
+  lead echo=3,10: tune
+  twin:  under
+  chip chords=arpeggio: vamp
+  bass:  roots
+  kick:  [x... .... x.x. ....]*4
+  snare: [.... x...]*6 fill
+  hat:   [x.oo]*16
+  cowbell: [..x. ..x. ..x. x.x.]*4
+}
+
+pattern middle {
+  lead echo=6,12: slow
+  chip chords=arpeggio: [A-4min . A-4min . | . . A-4min .]*2 [E-5min . E-5min . | . . E-5min .]*2
+                        [F-5maj . F-5maj . | . . F-5maj .]*2 [G-4maj . G-4maj . | . . G-4maj .]*2
+  bass:  bounce-3 bounce+4 bounce+5 bounce-5
+  kick:  [x... x...]*8
+  snare: [.... x...]*6 fill
+  hat:   [..x.]*16
+  cowbell: [x... ..x. .... ..x.]*4
+}
+
+// G#, A# and C lead back to the first chord.
+pattern climb {
+  lead echo=3,10:
+         C-6 . D#6 . | G#6 . . . | G-6 . D#6 . | C-6 . . .
+         D-6 . F-6 . | A#6 . . . | G#6 . F-6 . | D-6 . . .
+         E-6 . G-6 . | C-7 . . . | H64 H00 H00 H00 | H00 H00 H00 .
+         B-6 A-6 G-6 F-6 | E-6 D-6 C-6 B-5 | G-5 A-5 B-5 C-6 | D-6 . == .
+  chip chords=arpeggio: stab-4 stab-2 stab stab-5
+  bass:  bounce-4 bounce-2 bounce bounce-5
+  kick:  [x... ..x. x... ....]*3 [x...]*4
+  snare: [.... x...]*6 [x.xx]*2 xxxx x...
+  hat:   [x.o.]*16
+}
+
+// The fast notes are chords, one note in each row. At the end, the lead plays alone for two beats.
+pattern solo {
+  lead echo=3,10: run run-2 run+5 run-5
+  bass:  bounce bounce-2 bounce+5 | G-2 . G-3 G-2 | . G-2 G-3 . | ^^ .*7
+  kick:  [x...]*14 .*8
+  snare: .*32 [.... x...]*2 x.x. xxxx .*6 xx
+  cowbell: [x..x ..x. ..x. x...]*3 x..x ..x. .*8
+}
+
+// All parts are two semitones higher.
+pattern higher {
+  crash: x .*63
+  lead echo=3,10: tune+2
+  twin:  under+2
+  chip chords=arpeggio: vamp+2
+  bass:  roots+2
+  kick:  [x... .... x.x. ....]*4
+  snare: [.... x...]*6 fill
+  hat:   [x.oo]*16
+  cowbell: [..x. ..x. ..x. x.x.]*4
+}
+
+pattern end rows=32 {
+  lead echo=3,10: D-6 . A-5 . | F#5 . A-5 D-6 | . . F#6 . | D-7/glide(24) G00 H64 H00 | H00 H00 H00 == | .*12
+  chip chords=arpeggio: D-5maj . . D-5maj | . . D-5maj . | . . D-5maj . | D-5maj .*7 | .*12
+  bass:  D-3 . D-4 D-3 | . D-3 D-4 . | A-2 . A-3 . | D-3 .*19
+  kick:  x... .... x... x... .*16
+  snare: .... x... x.x. x... .*16
+  cowbell: .*12 x .*11 x .*7
+}
+
+order intro theme both middle both climb solo higher*2 end

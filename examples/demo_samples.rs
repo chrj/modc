@@ -57,6 +57,7 @@ fn main() -> std::io::Result<()> {
     write_percussion(&directory, &noise)?;
     write_keys(&directory, &noise)?;
     write_transitions(&directory, &noise)?;
+    write_chips(&directory)?;
     println!("{}", directory.display());
     Ok(())
 }
@@ -245,6 +246,16 @@ fn write_percussion(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
         let body = skin(t, 55.0, 4.5, 11.0) + 0.35 * skin(t, 110.0, 4.0, 18.0);
         drive(4.0 * body) + 0.5 * hiss(noise, t) * (-t * 350.0).exp()
     });
+    // A short click, and then two tones and noise that decrease quickly.
+    let tight_snare = render(0.22, |t| {
+        let click = 0.9 * hiss(noise, t) * (-t * 400.0).exp();
+        let body = 0.6 * skin(t, 185.0, 1.0, 26.0) + 0.3 * skin(t, 330.0, 0.5, 34.0);
+        drive(1.6 * (click + body + 0.55 * hiss(noise, t) * (-t * 20.0).exp()))
+    });
+    // The low tone of this kick is 65 Hz.
+    let round_kick = render(0.3, |t| {
+        drive(2.2 * skin(t, 65.0, 3.0, 10.0)) + 0.25 * hiss(noise, t) * (-t * 350.0).exp()
+    });
     let boom = render(1.4, |t| {
         // The pitch is C, three octaves below middle C.
         let phase = 65.41 * t + 0.8 * (1.0 - (-t * 30.0).exp());
@@ -262,6 +273,8 @@ fn write_percussion(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
             ("clap", scale(&room(&clap), 0.8)),
             ("open-hat", scale(&high_pass(&open_hat, 7000.0), 0.6)),
             ("club-kick", scale(&club_kick, 0.95)),
+            ("round-kick", scale(&round_kick, 0.95)),
+            ("tight-snare", scale(&tight_snare, 0.85)),
             ("hard-kick", scale(&hard_kick, 0.98)),
             ("boom", scale(&boom, 0.9)),
         ],
@@ -347,6 +360,32 @@ fn write_keys(directory: &Path, noise: &[f64]) -> std::io::Result<()> {
             ("flute", scale(&flute, 0.7)),
             ("sub", scale(&sub, 0.8)),
             ("strings", scale(&strings, 0.7)),
+        ],
+    )
+}
+
+/// Makes the pulse waves for `examples/chiptune.modc`, as in a home computer from the eighties.
+fn write_chips(directory: &Path) -> std::io::Result<()> {
+    // `width` is the part of a cycle in which the pulse is high.
+    let pulse = |phase: f64, width: f64| -> f64 {
+        (1..=20)
+            .map(f64::from)
+            .map(|n| (TAU / 2.0 * n * width).sin() * (TAU * n * (phase - width / 2.0)).cos() / n)
+            .sum()
+    };
+    // The width changes slowly. It makes one full movement in the loop, so the loop has no click.
+    let sweep: Vec<f64> = (0..SOLO_LOOP)
+        .map(|frame| {
+            let position = frame as f64 / SOLO_LOOP as f64;
+            pulse(position * 100.0, 0.3 + 0.18 * (TAU * position).sin())
+        })
+        .collect();
+    write_all(
+        directory,
+        [
+            ("pulse-sweep", scale(&sweep, 0.7)),
+            ("pulse-half", scale(&cycle(|phase| pulse(phase, 0.5)), 0.7)),
+            ("pulse-thin", scale(&cycle(|phase| pulse(phase, 0.2)), 0.7)),
         ],
     )
 }

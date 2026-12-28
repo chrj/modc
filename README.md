@@ -29,6 +29,7 @@ ffplay examples/hello.it
 | `examples/cha-cha.modc` | A cha-cha-chá: a piano in octaves, congas, a flute, an electric piano and a cowbell solo |
 | `examples/dub.modc` | Dub: short organ chords, a siren from a pitch envelope, echoes, and the noise of a record |
 | `examples/house.modc` | Piano house: chords with four notes, strings that become quiet at each kick, and hats with random volumes on one channel |
+| `examples/chiptune.modc` | A tune for a home computer from the eighties: pulse waves, fast arpeggio chords, vibrato, and phrases that play in a higher key |
 | `examples/kernel-panic.modc` | Synth pop: a fast cowbell tune, a lead with slides, and popcorn from two cowbells |
 
 `ffplay` must have libopenmpt support. You can also open the module in OpenMPT or Schism Tracker.
